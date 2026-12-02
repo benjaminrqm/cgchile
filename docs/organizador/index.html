@@ -197,8 +197,14 @@ button,input,select{font:inherit;color:inherit}
     <h2 id="portalTitle">Portal del cliente</h2>
     <p style="color:var(--text2);margin:0 0 12px;line-height:1.5">El cliente ve <b>solo su calendario</b> (fechas, formatos, títulos, copys y estados), protegido con contraseña. Las notas internas nunca se publican.</p>
     <div class="portal-box" id="portalInfo"></div>
-    <div class="field"><label>Contraseña del cliente</label>
-      <div style="display:flex;gap:8px"><input name="password" required minlength="8" style="flex:1" autocomplete="off"><button type="button" class="btn ghost" id="genPass">Generar</button></div>
+    <div class="portal-box" id="passView" style="display:flex;align-items:center;gap:10px;word-break:normal">
+      <span style="flex:1">Contraseña: <b id="passShow"></b></span>
+      <button type="button" class="btn ghost" id="changePass">Cambiar</button>
+    </div>
+    <div class="field" id="passEdit">
+      <label id="passLabel">Crea la contraseña del cliente</label>
+      <input name="password" minlength="6" autocomplete="off" placeholder="Mínimo 6 caracteres">
+      <a href="" id="cancelPass" style="font-size:12px;color:var(--accent);display:none">Cancelar cambio y mantener la actual</a>
     </div>
     <p id="portalError" style="color:#ff3b30;font-size:13px;margin:0 0 8px;display:none"></p>
     <div class="actions">
@@ -622,36 +628,37 @@ const SITE = { owner:'benjaminrqm', repo:'cgchile', branch:'main', base: locatio
 const portalModal = document.getElementById('portalModal'), portalForm = document.getElementById('portalForm');
 const slugify = s => s.normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
 const portalLink = c => `${SITE.base}cliente/?c=${c.portal.slug}`;
-function genPassword(){
-  const abc = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789', r = crypto.getRandomValues(new Uint8Array(12));
-  return Array.from(r, b => abc[b % abc.length]).join('').replace(/(.{4})(?!$)/g,'$1-');
+/* La contraseña la defines tú y NO cambia sola: "Actualizar contenido" siempre usa la guardada.
+   Solo cambia si apretas "Cambiar", escribes una nueva y publicas. */
+let changingPass = false;
+function paintPortal(){
+  const c = clientById(state.client), has = !!(c.portal?.publishedAt && c.portal.password);
+  const editing = !has || changingPass;
+  document.getElementById('passView').style.display = editing ? 'none' : 'flex';
+  document.getElementById('passShow').textContent = has ? c.portal.password : '';
+  document.getElementById('passEdit').style.display = editing ? '' : 'none';
+  document.getElementById('passLabel').textContent = has ? 'Nueva contraseña' : 'Crea la contraseña del cliente';
+  document.getElementById('cancelPass').style.display = has && changingPass ? '' : 'none';
+  portalForm.elements.password.required = editing;
+  document.getElementById('publishBtn').textContent = !has ? 'Publicar portal' : changingPass ? 'Guardar nueva contraseña y publicar' : 'Actualizar contenido';
+  document.getElementById('copyLink').disabled = !has || changingPass;
+  document.getElementById('portalError').style.display = 'none';
 }
 function openPortal(){
   const c = clientById(state.client);
   c.portal ||= { slug: slugify(c.name) || c.id, password: '', publishedAt: null };
+  changingPass = false; portalForm.elements.password.value = '';
   document.getElementById('portalTitle').textContent = `Portal · ${c.name}`;
-  portalForm.elements.password.value = c.portal.password || genPassword();
   const n = db.posts.filter(p=>p.client===c.id).length;
   document.getElementById('portalInfo').innerHTML = `<b>Link:</b> ${esc(portalLink(c))}<br><b>Piezas:</b> ${n}<br><b>Última publicación:</b> ${c.portal.publishedAt ? new Date(c.portal.publishedAt).toLocaleString('es-CL') : 'nunca'}`;
-  portalDirty();
+  paintPortal();
   portalModal.classList.add('open');
 }
 document.getElementById('portalBtn').onclick = openPortal;
-// Si la contraseña del campo no es la publicada, se avisa y no se deja copiar (evita mandar una que no funciona)
-function portalDirty(){
-  const c = clientById(state.client), f = portalForm.elements.password.value.trim();
-  const changed = !!c.portal?.publishedAt && f !== c.portal.password;
-  const err = document.getElementById('portalError');
-  err.textContent = changed ? 'Esta contraseña todavía no está publicada. Haz clic en "Publicar con nueva contraseña" o se mantiene la anterior.' : '';
-  err.style.display = changed ? 'block' : 'none';
-  document.getElementById('publishBtn').textContent = changed ? 'Publicar con nueva contraseña' : (c.portal?.publishedAt ? 'Actualizar portal' : 'Publicar portal');
-  document.getElementById('copyLink').disabled = !c.portal?.publishedAt || changed;
-  return changed;
-}
-document.getElementById('genPass').onclick = () => { portalForm.elements.password.value = genPassword(); portalDirty(); };
-portalForm.elements.password.addEventListener('input', portalDirty);
+document.getElementById('changePass').onclick = () => { changingPass = true; paintPortal(); portalForm.elements.password.focus(); };
+document.getElementById('cancelPass').onclick = e => { e.preventDefault(); changingPass = false; portalForm.elements.password.value = ''; paintPortal(); };
 document.getElementById('copyLink').onclick = async () => {
-  const c = clientById(state.client); if(!c.portal?.publishedAt || portalDirty()) return;
+  const c = clientById(state.client); if(!c.portal?.publishedAt || changingPass) return;
   await navigator.clipboard.writeText(`${portalLink(c)}\nContraseña: ${c.portal.password}`);   // siempre la publicada
   toast('Link y contraseña copiados');
 };
@@ -668,8 +675,13 @@ async function sitePut(path, content, message){
 }
 portalForm.onsubmit = async e => {
   e.preventDefault();
-  const c = clientById(state.client), pass = portalForm.elements.password.value.trim();
+  const c = clientById(state.client);
+  const has = !!(c.portal.publishedAt && c.portal.password), editing = !has || changingPass;
+  const pass = editing ? portalForm.elements.password.value.trim() : c.portal.password;   // sin cambio: siempre la guardada
   const btn = document.getElementById('publishBtn'), err = document.getElementById('portalError');
+  if (pass.length < 6) { err.textContent = 'La contraseña debe tener al menos 6 caracteres.'; err.style.display = 'block'; return; }
+  if (has && changingPass && pass !== c.portal.password &&
+      !confirm(`¿Cambiar la contraseña de ${c.name}? La anterior dejará de funcionar y tendrás que mandarle la nueva.`)) return;
   btn.disabled = true; btn.textContent = 'Publicando…'; err.style.display = 'none';
   try {
     const posts = db.posts.filter(p=>p.client===c.id).map(({notes, ...p}) => p);   // sin notas internas
