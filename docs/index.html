@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Benjamin Riquelme — Portafolio</title>
+  <meta name="description" content="Portafolio de Benjamin Riquelme: diseño, contenido y marketing digital.">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+  <!-- Navegación translúcida -->
+  <header class="nav" id="nav">
+    <div class="nav__inner">
+      <a href="#inicio" class="nav__logo">cgchile</a>
+      <button class="nav__toggle" aria-label="Abrir menú" aria-expanded="false" id="navToggle">
+        <span></span><span></span>
+      </button>
+      <nav class="nav__links" id="navLinks">
+        <a href="#trabajo">Trabajo</a>
+        <a href="#servicios">Qué hago</a>
+        <a href="#sobre-mi">Sobre mí</a>
+        <a href="#contacto">Contacto</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+
+    <!-- HERO -->
+    <section class="hero" id="inicio">
+      <p class="eyebrow reveal">Benjamin Riquelme</p>
+      <h1 class="hero__title reveal">Ideas que se ven.<br><span class="gradient-text">Historias que se sienten.</span></h1>
+      <p class="hero__lead reveal">Diseño, contenido y marketing digital desde Chile.</p>
+      <div class="hero__cta reveal">
+        <a href="#trabajo" class="btn btn--primary">Ver trabajo</a>
+        <a href="#contacto" class="link-arrow">Conversemos</a>
+      </div>
+    </section>
+
+    <!-- TRABAJO DESTACADO: tiles grandes estilo producto -->
+    <section class="work" id="trabajo">
+      <div class="section-head reveal">
+        <h2>Trabajo seleccionado.</h2>
+        <p>Una muestra de proyectos recientes.</p>
+      </div>
+
+      <article class="tile tile--dark tile--wide reveal">
+        <div class="tile__text">
+          <p class="tile__kicker">Campaña · Reels</p>
+          <h3>Yo elijo.</h3>
+          <p>Serie de reels y portadas para una campaña de marca en redes sociales.</p>
+          <a href="#contacto" class="link-arrow link-arrow--light">Saber más</a>
+        </div>
+        <div class="tile__art art-1" aria-hidden="true"></div>
+      </article>
+
+      <div class="grid-2">
+        <article class="tile tile--light reveal">
+          <div class="tile__text">
+            <p class="tile__kicker">Carrusel · Instagram</p>
+            <h3>Un viaje, ocho láminas.</h3>
+            <p>Narrativa visual en formato carrusel.</p>
+          </div>
+          <div class="tile__art art-2" aria-hidden="true"></div>
+        </article>
+
+        <article class="tile tile--light reveal">
+          <div class="tile__text">
+            <p class="tile__kicker">Propuesta · Marca</p>
+            <h3>Limit Modular.</h3>
+            <p>Propuesta visual y de comunicación.</p>
+          </div>
+          <div class="tile__art art-3" aria-hidden="true"></div>
+        </article>
+      </div>
+
+      <article class="tile tile--gray tile--wide reveal">
+        <div class="tile__text">
+          <p class="tile__kicker">Gráfica · Tipografía</p>
+          <h3>2 Corintios 5:7</h3>
+          <p>Piezas tipográficas en tres paletas: azul, coral y mostaza.</p>
+        </div>
+        <div class="tile__art art-4" aria-hidden="true">
+          <span class="swatch s-azul"></span>
+          <span class="swatch s-coral"></span>
+          <span class="swatch s-mostaza"></span>
+        </div>
+      </article>
+    </section>
+
+    <!-- SERVICIOS -->
+    <section class="services" id="servicios">
+      <div class="section-head reveal">
+        <h2>Qué hago.</h2>
+      </div>
+      <div class="cards">
+        <div class="card reveal">
+          <div class="card__icon">◐</div>
+          <h3>Diseño gráfico</h3>
+          <p>Piezas para redes, carruseles, portadas y material de marca.</p>
+        </div>
+        <div class="card reveal">
+          <div class="card__icon">▶</div>
+          <h3>Contenido audiovisual</h3>
+          <p>Reels, guiones y edición pensada para cada plataforma.</p>
+        </div>
+        <div class="card reveal">
+          <div class="card__icon">↗</div>
+          <h3>Marketing digital</h3>
+          <p>Estrategia, campañas y medición de resultados.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- SOBRE MÍ: frase grande que se ilumina al hacer scroll -->
+    <section class="about" id="sobre-mi">
+      <p class="eyebrow reveal">Sobre mí</p>
+      <p class="about__statement" id="statement">
+        Soy Benjamin. Trabajo en marketing y diseño, y me gusta convertir ideas complejas en piezas simples, claras y bonitas. Esta web es mi portafolio y también mi laboratorio.
+      </p>
+    </section>
+
+    <!-- CONTACTO -->
+    <section class="contact" id="contacto">
+      <h2 class="reveal">¿Tienes un proyecto?</h2>
+      <p class="reveal">Escríbeme y lo conversamos.</p>
+      <div class="hero__cta reveal">
+        <!-- TODO: reemplazar por tu correo público -->
+        <a href="mailto:hola@cgchile.com" class="btn btn--primary">hola@cgchile.com</a>
+      </div>
+    </section>
+
+  </main>
+
+  <footer class="footer">
+    <div class="footer__inner">
+      <p>© <span id="year"></span> Benjamin Riquelme. Hecho a mano en Chile.</p>
+      <nav>
+        <a href="#trabajo">Trabajo</a>
+        <a href="#sobre-mi">Sobre mí</a>
+        <a href="#contacto">Contacto</a>
+      </nav>
+    </div>
+  </footer>
+
+  <script src="main.js"></script>
+</body>
+</html>
