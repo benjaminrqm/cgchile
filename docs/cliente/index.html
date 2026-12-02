@@ -27,7 +27,7 @@ button,input{font:inherit;color:inherit}
 .gate label{display:flex;gap:8px;align-items:center;justify-content:center;font-size:13px;color:var(--text2);margin-bottom:16px}
 .gate .err{color:#ff3b30;font-size:13px;min-height:18px;margin-bottom:6px}
 .gate .btn{width:100%}
-.lock{font-size:34px}
+.lock{line-height:0}
 
 /* App */
 .app{display:none;flex-direction:column;height:100%}
@@ -58,13 +58,38 @@ button,input{font:inherit;color:inherit}
 .pill{font-size:12px;padding:3px 9px;border-radius:980px;background:#f0f0f3}
 .foot{font-size:12px;color:var(--text2);text-align:center;padding:10px;border-top:1px solid var(--line)}
 @media (max-width:700px){ .cal-bar h3{font-size:20px} .legend{display:none} }
+/* Panel derecho: plan + ideas */
+.body{flex:1;display:flex;min-height:0}
+.body .view{min-width:0}
+.side{width:360px;flex:none;border-left:1px solid var(--line);background:#fbfbfd;overflow:auto;padding:20px 20px 40px}
+.side h3{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--text2);margin:0 0 4px;font-weight:600}
+.side h2{font-size:20px;letter-spacing:-.02em;margin:0 0 12px}
+.card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:16px 16px 8px;margin-bottom:20px}
+.card .plan-body{font-size:14px}
+.card .plan-body h5:first-child{margin-top:0}
+.muted{color:var(--text2);font-size:13px;line-height:1.5;margin:0 0 10px}
+.ideaf input,.ideaf textarea{width:100%;border:1px solid #d2d2d7;border-radius:10px;padding:10px 12px;font:inherit;font-size:14px;margin-bottom:8px;background:#fff;resize:vertical}
+.ideaf input:focus,.ideaf textarea:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px rgba(0,113,227,.2)}
+.ideaf .btn{width:100%;font-size:14px;padding:10px}
+.ideaf .btn:disabled{opacity:.45;cursor:default}
+.ideaf .msg{font-size:13px;min-height:18px;margin:8px 0 4px;text-align:center}
+.sent{margin-top:12px}
+.sent .it{border-top:1px solid var(--line);padding:10px 0;font-size:13.5px;line-height:1.45;white-space:pre-wrap}
+.sent .it small{display:block;color:var(--text2);font-size:12px;margin-top:3px}
+.sideBtn{display:none;border:1px solid #d2d2d7;background:#fff;border-radius:980px;padding:5px 12px;cursor:pointer;font-size:13px}
+@media (max-width:900px){
+  .side{display:none;width:100%;border-left:0}
+  .body.showSide .side{display:block}
+  .body.showSide .view{display:none}
+  .sideBtn{display:inline-block}
+}
 </style>
 </head>
 <body>
 
 <div class="gate" id="gate">
   <form id="gateForm">
-    <div class="lock">🗓️</div>
+    <div class="lock"><svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#0071e3" stroke-width="1.6" stroke-linecap="round"><rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg></div>
     <h1 id="gateTitle">Calendario de contenidos</h1>
     <p>Ingresa la contraseña que te enviamos para ver tu calendario.</p>
     <input type="password" name="pass" placeholder="Contraseña" autocomplete="current-password" required>
@@ -77,9 +102,13 @@ button,input{font:inherit;color:inherit}
 <div class="app" id="app">
   <div class="head">
     <div class="who"><span class="dot" id="cDot"></span><span id="cName"></span> <small id="updated"></small></div>
+    <button class="sideBtn" id="sideBtn">Plan e ideas</button>
     <button class="out" id="logout">Salir</button>
   </div>
-  <div class="view" id="view"></div>
+  <div class="body" id="body">
+    <div class="view" id="view"></div>
+    <aside class="side" id="side"></aside>
+  </div>
   <div class="foot">Preparado por Benjamin Riquelme · cgchile</div>
 </div>
 
@@ -132,6 +161,62 @@ function render(){
     </div>
     <div class="legend">${Cal.legendHTML()}</div>
     <div class="cal-wrap">${m==='list' ? renderList() : m==='week' ? Cal.weekHTML(data.posts, state.cursor) : Cal.monthHTML(data.posts, state.cursor)}</div>`;
+  renderSide();
+}
+
+/* ---- Panel derecho: plan del mes + ideas para el mes siguiente ---- */
+let sentIdeas = null;   // ideas ya enviadas por este cliente (desde Google Sheets)
+function renderSide(){
+  const mk = Cal.monthKey(state.cursor), next = Cal.nextMonthKey(state.cursor);
+  const plan = (data.plans || []).find(p => p.month === mk);
+  const on = !!data.ideas?.url;
+  const mine = (sentIdeas || []).filter(i => String(i.month) === next);
+  document.getElementById('side').innerHTML = `
+    <h3>Plan de contenidos</h3>
+    <h2>${esc(plan?.title || Cal.monthName(mk))}</h2>
+    <div class="card">${plan?.body ? `<div class="plan-body">${Cal.md(plan.body)}</div>` : '<p class="muted">El plan de este mes aún no está publicado. Aparecerá aquí apenas esté listo.</p>'}</div>
+    <h3>Tus ideas</h3>
+    <h2>Para ${esc(Cal.monthName(next).toLowerCase())}</h2>
+    <div class="card">
+      <form class="ideaf" id="ideaForm">
+        <p class="muted">¿Una fecha especial, una campaña, algo que quieras mostrar? Déjalo aquí y lo consideramos al armar el plan.</p>
+        <input name="name" placeholder="Tu nombre" maxlength="80" value="${esc(localStorage.getItem('cg-portal-name-' + slug) || '')}" ${on ? '' : 'disabled'}>
+        <textarea name="idea" rows="4" placeholder="Escribe tu idea…" maxlength="2000" required ${on ? '' : 'disabled'}></textarea>
+        <button class="btn" type="submit" ${on ? '' : 'disabled'}>Enviar idea</button>
+        <div class="msg" id="ideaMsg">${on ? '' : '<span class="muted">Este espacio se activa muy pronto.</span>'}</div>
+      </form>
+      ${mine.length ? `<div class="sent"><h3>Enviadas</h3>${mine.map(i => `<div class="it">${esc(i.idea)}<small>${esc(i.name || '')}${i.name ? ' · ' : ''}${new Date(i.date).toLocaleDateString('es-CL', { day: 'numeric', month: 'short' })}</small></div>`).join('')}</div>` : ''}
+    </div>`;
+  const f = document.getElementById('ideaForm');
+  f.onsubmit = async e => {
+    e.preventDefault();
+    const btn = f.querySelector('button'), msg = document.getElementById('ideaMsg');
+    const idea = f.elements.idea.value.trim(), name = f.elements.name.value.trim();
+    if (!idea) return;
+    btn.disabled = true; btn.textContent = 'Enviando…'; msg.textContent = '';
+    try {
+      // text/plain evita la verificación CORS previa que Apps Script no responde
+      const res = await fetch(data.ideas.url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ client: data.client.slug, key: data.ideas.key, month: next, name, idea }) });
+      const j = await res.json();
+      if (!j.ok) throw new Error(j.error);
+      if (name) localStorage.setItem('cg-portal-name-' + slug, name);
+      (sentIdeas ||= []).push({ date: new Date().toISOString(), month: next, name, idea });
+      renderSide();
+      document.getElementById('ideaMsg').innerHTML = '<span style="color:#248a3d">¡Gracias! Recibimos tu idea.</span>';
+    } catch {
+      btn.disabled = false; btn.textContent = 'Enviar idea';
+      msg.innerHTML = '<span style="color:#ff3b30">No se pudo enviar. Intenta de nuevo en un momento.</span>';
+    }
+  };
+}
+async function loadIdeas(){
+  if (!data.ideas?.url) return;
+  try {
+    const u = `${data.ideas.url}?client=${encodeURIComponent(data.client.slug)}&key=${encodeURIComponent(data.ideas.key)}`;
+    const j = await (await fetch(u)).json();
+    if (j.ok) { sentIdeas = j.ideas; renderSide(); }
+  } catch {}
 }
 
 function openDetail(id){
@@ -154,7 +239,7 @@ function show(){
   document.getElementById('cName').textContent = data.client.name;
   document.getElementById('cDot').style.background = data.client.color;
   document.getElementById('updated').textContent = data.publishedAt ? '· actualizado ' + new Date(data.publishedAt).toLocaleDateString('es-CL',{day:'numeric',month:'short'}) : '';
-  render();
+  render(); loadIdeas();
 }
 
 document.getElementById('view').addEventListener('click', e => {
@@ -165,6 +250,7 @@ document.getElementById('view').addEventListener('click', e => {
 });
 document.getElementById('detail').addEventListener('click', e => { if (e.target.id === 'detail') e.target.classList.remove('open'); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') document.getElementById('detail').classList.remove('open'); });
+document.getElementById('sideBtn').onclick = e => { const b = document.getElementById('body'); b.classList.toggle('showSide'); e.target.textContent = b.classList.contains('showSide') ? 'Calendario' : 'Plan e ideas'; };
 document.getElementById('logout').onclick = () => { localStorage.removeItem(PASS_KEY); location.reload(); };
 
 const gateForm = document.getElementById('gateForm');

@@ -9,13 +9,15 @@
     { id: 'otro',     name: 'Otro',     color: '#8e8e93' },
   ];
   const PSTATUS = [
-    { id: 'idea',       name: 'Idea',          icon: '💡' },
-    { id: 'redaccion',  name: 'Redacción',     icon: '✏️' },
-    { id: 'diseno',     name: 'Diseño',        icon: '🎨' },
-    { id: 'aprobacion', name: 'Para aprobar',  icon: '👀' },
-    { id: 'aprobado',   name: 'Aprobado',      icon: '✅' },
-    { id: 'publicado',  name: 'Publicado',     icon: '📲' },
+    { id: 'idea',       name: 'Idea',          color: '#aeaeb2' },
+    { id: 'redaccion',  name: 'Redacción',     color: '#ffcc00' },
+    { id: 'diseno',     name: 'Diseño',        color: '#bf5af2' },
+    { id: 'aprobacion', name: 'Para aprobar',  color: '#ff9f0a' },
+    { id: 'aprobado',   name: 'Aprobado',      color: '#30d158' },
+    { id: 'publicado',  name: 'Publicado',     color: '#0071e3' },
   ];
+  // Indicador de estado: punto de color (sin emojis)
+  PSTATUS.forEach(s => { s.icon = `<span class="sdot" style="background:${s.color}"></span>`; });
   const typeOf = id => TYPES.find(t => t.id === id) || TYPES[4];
   const statusOf = id => PSTATUS.find(s => s.id === id) || PSTATUS[0];
   const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -126,5 +128,32 @@
     return JSON.parse(new TextDecoder().decode(pt));
   }
 
-  global.Cal = { TYPES, PSTATUS, typeOf, statusOf, monthHTML, weekHTML, title, move, legendHTML, iso, esc, encrypt, decrypt };
+  /* ---- Plan de contenidos: texto simple con **negrita**, ## títulos y - listas ---- */
+  function md(text) {
+    const inline = s => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\*(.+?)\*/g, '<i>$1</i>');
+    let html = '', list = false;
+    for (const raw of String(text || '').split('\n')) {
+      const line = raw.trim();
+      const li = /^[-•]\s+(.*)/.exec(line);
+      if (li) { if (!list) { html += '<ul>'; list = true; } html += `<li>${inline(li[1])}</li>`; continue; }
+      if (list) { html += '</ul>'; list = false; }
+      if (!line) continue;
+      const h = /^#{1,3}\s+(.*)/.exec(line);
+      html += h ? `<h5>${inline(h[1])}</h5>` : `<p>${inline(line)}</p>`;
+    }
+    return html + (list ? '</ul>' : '');
+  }
+  const monthKey = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+  const monthName = key => { const [y, m] = key.split('-').map(Number); const s = new Date(y, m - 1, 1).toLocaleDateString('es-CL', { month: 'long', year: 'numeric' }); return s[0].toUpperCase() + s.slice(1); };
+  const nextMonthKey = d => monthKey(new Date(d.getFullYear(), d.getMonth() + 1, 1));
+
+  // Firma HMAC-SHA256 en hex (la misma que calcula el script de Google Sheets)
+  async function hmacHex(secret, msg) {
+    const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+    const sig = new Uint8Array(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(msg)));
+    return Array.from(sig, b => b.toString(16).padStart(2, '0')).join('');
+  }
+
+  global.Cal = { TYPES, PSTATUS, typeOf, statusOf, monthHTML, weekHTML, title, move, legendHTML, iso, esc, encrypt, decrypt,
+                 md, monthKey, monthName, nextMonthKey, hmacHex };
 })(window);

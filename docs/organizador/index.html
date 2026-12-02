@@ -132,6 +132,8 @@ button,input,select{font:inherit;color:inherit}
         <button data-view="flujo">Flujo</button>
         <button data-view="cal">Calendario</button>
       </div>
+      <button class="btn ghost cal-only" id="planBtn" style="display:none">Plan del mes</button>
+      <button class="btn ghost cal-only" id="ideasBtn" style="display:none">Ideas</button>
       <button class="btn ghost" id="portalBtn" style="display:none">Portal del cliente</button>
       <button class="btn" id="newTask">＋ Tarea</button>
     </div>
@@ -215,6 +217,42 @@ button,input,select{font:inherit;color:inherit}
   </form>
 </div>
 
+<!-- Modal plan del mes -->
+<div class="modal" id="planModal">
+  <form class="sheet wide" id="planForm">
+    <h2 id="planTitle">Plan del mes</h2>
+    <p style="color:var(--text2);margin:0 0 12px;font-size:13px;line-height:1.5">El cliente lo ve a la derecha de su calendario. Formato: <b>**negrita**</b>, <b>## Título</b> y listas con <b>- </b> al inicio de la línea.</p>
+    <div class="field"><label>Título</label><input name="title" required placeholder="Ej: Este verano, cuídate con nosotros"></div>
+    <div class="field"><label>Plan</label><textarea name="body" rows="16" placeholder="## Objetivo&#10;…&#10;&#10;## Pilares&#10;- …"></textarea></div>
+    <div class="actions">
+      <button type="button" class="btn danger left" id="deletePlan">Eliminar</button>
+      <button type="button" class="btn ghost" data-close>Cancelar</button>
+      <button class="btn" type="submit">Guardar</button>
+    </div>
+  </form>
+</div>
+
+<!-- Modal ideas de clientes -->
+<div class="modal" id="ideasModal">
+  <div class="sheet wide">
+    <h2 id="ideasTitle">Ideas de clientes</h2>
+    <div id="ideasSetup">
+      <p style="color:var(--text2);margin:0 0 10px;line-height:1.5">Las ideas que dejan los clientes en su portal llegan a una planilla de <b>tu</b> Google Drive. Configúralo una vez:</p>
+      <ol style="line-height:1.7;padding-left:20px;margin:0 0 12px;font-size:13.5px">
+        <li>Crea una planilla nueva en <a href="https://sheets.new" target="_blank" rel="noopener" style="color:var(--accent)">sheets.new</a> y ponle de nombre <b>Ideas clientes cgchile</b>.</li>
+        <li>En la planilla: <b>Extensiones → Apps Script</b>. Borra lo que aparezca, pega el código (botón de abajo) y guarda (⌘S).</li>
+        <li><b>Implementar → Nueva implementación →</b> tipo <b>Aplicación web</b>. Ejecutar como: <b>Yo</b>. Quién tiene acceso: <b>Cualquier usuario</b>. Autoriza con tu cuenta.</li>
+        <li>Copia la <b>URL de la aplicación web</b> (termina en <code>/exec</code>) y pégala aquí.</li>
+      </ol>
+      <div class="actions" style="justify-content:flex-start;margin:0 0 12px"><button type="button" class="btn ghost" id="copyScript">Copiar código</button></div>
+      <div class="field"><label>URL de la aplicación web</label><input id="ideasUrl" placeholder="https://script.google.com/macros/s/…/exec"></div>
+      <p id="ideasErr" style="color:#ff3b30;font-size:13px;margin:0 0 8px;display:none"></p>
+      <div class="actions"><button type="button" class="btn ghost" data-close>Cerrar</button><button type="button" class="btn" id="saveIdeas">Probar y guardar</button></div>
+    </div>
+    <div id="ideasList"></div>
+  </div>
+</div>
+
 <!-- Modal conectar GitHub -->
 <div class="modal" id="connectModal">
   <form class="sheet" id="connectForm">
@@ -289,7 +327,7 @@ const cached = JSON.parse(localStorage.getItem(KEY) || 'null');
 let db = cached?.data || cached?.clients && cached || SAMPLE;   // acepta el formato antiguo
 let sync = { version: cached?.version || 0, dirty: !!cached?.dirty, saving: false, timer: null, status: 'loading' };
 let state = { client:'all', view:'gantt', editing:null, calMode:'month', cursor:new Date(), editingPost:null };
-const norm = d => { d.clients ||= []; d.tasks ||= []; d.posts ||= []; return d; };
+const norm = d => { d.clients ||= []; d.tasks ||= []; d.posts ||= []; d.plans ||= []; d.settings ||= {}; return d; };
 norm(db);
 
 sync.base = cached?.base || null;   // última versión que este equipo vio en el servidor
@@ -300,7 +338,7 @@ const persistLocal = () => localStorage.setItem(KEY, JSON.stringify({ data: db, 
 function merge(base, mine, theirs){
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   const out = {};
-  for (const key of ['clients', 'tasks', 'posts']) {
+  for (const key of ['clients', 'tasks', 'posts', 'plans']) {
     const B = new Map((base?.[key] || []).map(x => [x.id, x]));
     const M = new Map((mine[key] || []).map(x => [x.id, x]));
     const T = new Map((theirs[key] || []).map(x => [x.id, x]));
@@ -313,6 +351,8 @@ function merge(base, mine, theirs){
     }
     out[key] = result;
   }
+  // Ajustes (no es lista): gana el cambio local si lo hubo
+  out.settings = !same(base?.settings, mine.settings) ? mine.settings : (theirs.settings || mine.settings || {});
   return out;
 }
 
@@ -449,9 +489,9 @@ function renderSide(){
   const late = vt.filter(t=>t.status!=='done' && t.end < iso(T0)).length;
   const week = vt.filter(t=>t.status!=='done' && t.end >= iso(T0) && t.end <= rel(7)).length;
   document.getElementById('stats').innerHTML =
-    `<div>📌 ${vt.filter(t=>t.status==='doing').length} en proceso</div>
-     <div>⏳ ${week} entregas esta semana</div>
-     <div style="color:${late?'#ff3b30':'inherit'}">⚠️ ${late} atrasadas</div>`;
+    `<div>${vt.filter(t=>t.status==='doing').length} en proceso</div>
+     <div>${week} entregas esta semana</div>
+     <div style="color:${late?'#ff3b30':'inherit'}">${late} atrasadas</div>`;
   document.getElementById('viewTitle').textContent = state.client==='all' ? 'Todos' : clientById(state.client).name;
 }
 
@@ -535,6 +575,10 @@ function render(){
   v.innerHTML = isCal ? renderCal() : state.view==='gantt' ? renderGantt() : renderFlujo();
   document.getElementById('newTask').textContent = isCal ? '＋ Pieza' : '＋ Tarea';
   document.getElementById('portalBtn').style.display = isCal && state.client!=='all' ? '' : 'none';
+  document.getElementById('planBtn').style.display = isCal && state.client!=='all' ? '' : 'none';
+  document.getElementById('ideasBtn').style.display = isCal ? '' : 'none';
+  const pk = Cal.monthKey(state.cursor), hasPlan = db.plans.some(p => p.client===state.client && p.month===pk);
+  document.getElementById('planBtn').textContent = hasPlan ? 'Plan del mes' : '＋ Plan del mes';
   document.querySelectorAll('#viewSeg button').forEach(b=>b.classList.toggle('on', b.dataset.view===state.view));
   if(state.view==='gantt'){ // centrar en hoy
     const g = document.querySelector('.gantt'), line = document.querySelector('.todayline');
@@ -604,7 +648,7 @@ function openPost(id, date){
                : {client: state.client==='all' ? db.clients[0]?.id : state.client, date: date || Cal.iso(new Date()), type:'post', status:'idea'};
   document.getElementById('postClient').innerHTML = db.clients.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('');
   document.getElementById('postType').innerHTML = Cal.TYPES.map(t=>`<option value="${t.id}">${t.name}</option>`).join('');
-  document.getElementById('postStatus').innerHTML = Cal.PSTATUS.map(s=>`<option value="${s.id}">${s.icon} ${s.name}</option>`).join('');
+  document.getElementById('postStatus').innerHTML = Cal.PSTATUS.map(s=>`<option value="${s.id}">${s.name}</option>`).join('');
   POST_FIELDS.forEach(k => postForm.elements[k].value = p[k] || '');
   document.getElementById('postFormTitle').textContent = id ? 'Editar pieza' : 'Nueva pieza';
   document.getElementById('deletePost').style.display = id ? '' : 'none';
@@ -685,7 +729,9 @@ portalForm.onsubmit = async e => {
   btn.disabled = true; btn.textContent = 'Publicando…'; err.style.display = 'none';
   try {
     const posts = db.posts.filter(p=>p.client===c.id).map(({notes, ...p}) => p);   // sin notas internas
-    const box = await Cal.encrypt(pass, { client: { name: c.name, color: c.color }, posts, publishedAt: new Date().toISOString() });
+    const plans = db.plans.filter(p=>p.client===c.id).map(({id, month, title, body}) => ({id, month, title, body}));
+    const ideas = db.settings.ideas?.url ? { url: db.settings.ideas.url, key: await Cal.hmacHex(db.settings.ideas.secret, 'client:' + c.portal.slug) } : null;
+    const box = await Cal.encrypt(pass, { client: { name: c.name, color: c.color, slug: c.portal.slug }, posts, plans, ideas, publishedAt: new Date().toISOString() });
     await sitePut(`docs/c/${c.portal.slug}.json`, JSON.stringify(box), `Portal ${c.portal.slug}: actualización`);
     c.portal.password = pass; c.portal.publishedAt = new Date().toISOString(); save();
     openPortal(); toast('Portal publicado. Estará visible en ~1 minuto.');
@@ -712,6 +758,88 @@ clientForm.onsubmit = e => {
   const f = Object.fromEntries(new FormData(clientForm));
   const c = {id:'c'+Date.now(), name:f.name.trim(), color:f.color};
   db.clients.push(c); state.client = c.id; save(); clientModal.classList.remove('open'); render();
+};
+
+/* ---- Plan del mes (por cliente y mes) ---- */
+const planModal = document.getElementById('planModal'), planForm = document.getElementById('planForm');
+let editingPlan = null;
+function openPlan(){
+  const c = clientById(state.client), month = Cal.monthKey(state.cursor);
+  editingPlan = db.plans.find(p => p.client===c.id && p.month===month) || null;
+  document.getElementById('planTitle').textContent = `Plan · ${c.name} · ${Cal.monthName(month)}`;
+  planForm.elements.title.value = editingPlan?.title || '';
+  planForm.elements.body.value = editingPlan?.body || '';
+  document.getElementById('deletePlan').style.display = editingPlan ? '' : 'none';
+  planModal.classList.add('open'); planForm.elements.title.focus();
+}
+document.getElementById('planBtn').onclick = openPlan;
+planForm.onsubmit = e => {
+  e.preventDefault();
+  const f = Object.fromEntries(new FormData(planForm));
+  if (editingPlan) Object.assign(editingPlan, f);
+  else db.plans.push({ id: 'pl' + Date.now(), client: state.client, month: Cal.monthKey(state.cursor), ...f });
+  save(); planModal.classList.remove('open'); render();
+  toast('Plan guardado. Usa "Actualizar contenido" en el portal para que el cliente lo vea.');
+};
+document.getElementById('deletePlan').onclick = () => {
+  if (!editingPlan || !confirm('¿Eliminar el plan de este mes?')) return;
+  db.plans = db.plans.filter(p => p !== editingPlan); save(); planModal.classList.remove('open'); render();
+};
+
+/* ---- Ideas de clientes (Google Sheets vía Apps Script) ---- */
+const ideasModal = document.getElementById('ideasModal');
+const ideasCfg = () => db.settings.ideas || null;
+function ensureSecret(){
+  db.settings.ideas ||= { url: '', secret: Array.from(crypto.getRandomValues(new Uint8Array(24)), b => b.toString(16).padStart(2,'0')).join('') };
+  return db.settings.ideas;
+}
+async function fetchIdeas(){
+  const cfg = ideasCfg(); if (!cfg?.url) return null;
+  const admin = await Cal.hmacHex(cfg.secret, 'admin');
+  const res = await fetch(`${cfg.url}?admin=${admin}`, { cache: 'no-store' });
+  const j = await res.json(); if (!j.ok) throw new Error(j.error || 'error');
+  return j.ideas;
+}
+async function openIdeas(){
+  const cfg = ideasCfg(), setup = document.getElementById('ideasSetup'), list = document.getElementById('ideasList');
+  document.getElementById('ideasErr').style.display = 'none';
+  ideasModal.classList.add('open');
+  if (!cfg?.url) { setup.style.display = ''; list.innerHTML = ''; document.getElementById('ideasTitle').textContent = 'Conectar ideas de clientes'; return; }
+  setup.style.display = 'none';
+  const c = state.client==='all' ? null : clientById(state.client);
+  document.getElementById('ideasTitle').textContent = c ? `Ideas · ${c.name}` : 'Ideas de clientes';
+  list.innerHTML = '<p style="color:var(--text2)">Cargando…</p>';
+  try {
+    const slugOf = Object.fromEntries(db.clients.filter(x=>x.portal).map(x => [x.portal.slug, x]));
+    let ideas = (await fetchIdeas()).filter(i => !c || i.client === c.portal?.slug).reverse();
+    list.innerHTML = (ideas.length ? ideas.map(i => {
+      const cl = slugOf[i.client];
+      return `<div style="background:#f5f5f7;border-radius:12px;padding:12px 14px;margin-bottom:8px;border-left:4px solid ${cl?.color || '#8e8e93'}">
+        <div style="font-size:12px;color:var(--text2);margin-bottom:4px">${esc(cl?.name || i.client)} · para ${esc(i.month ? Cal.monthName(String(i.month)) : '—')} · ${new Date(i.date).toLocaleDateString('es-CL',{day:'numeric',month:'short'})}${i.name ? ' · ' + esc(i.name) : ''}</div>
+        <div style="white-space:pre-wrap;line-height:1.45">${esc(i.idea)}</div></div>`; }).join('')
+      : '<p style="color:var(--text2)">Todavía no hay ideas.</p>')
+      + `<div class="actions"><button type="button" class="btn ghost left" id="reconfIdeas">Configurar Google Sheets</button><button type="button" class="btn" data-close>Cerrar</button></div>`;
+    list.querySelector('[data-close]').onclick = () => ideasModal.classList.remove('open');
+    document.getElementById('reconfIdeas').onclick = () => { document.getElementById('ideasUrl').value = cfg.url; setup.style.display = ''; list.innerHTML = ''; };
+  } catch {
+    list.innerHTML = '<p style="color:#ff3b30">No se pudieron cargar las ideas. Revisa la configuración.</p>';
+    setup.style.display = ''; document.getElementById('ideasUrl').value = cfg.url;
+  }
+}
+document.getElementById('ideasBtn').onclick = openIdeas;
+document.getElementById('copyScript').onclick = async () => {
+  const cfg = ensureSecret(); save();
+  const code = await (await fetch('../assets/ideas-apps-script.js', { cache: 'no-store' })).text();
+  await navigator.clipboard.writeText(code.replace('__SECRET__', cfg.secret));
+  toast('Código copiado. Pégalo en Apps Script.');
+};
+document.getElementById('saveIdeas').onclick = async () => {
+  const url = document.getElementById('ideasUrl').value.trim(), err = document.getElementById('ideasErr');
+  err.style.display = 'none';
+  if (!/^https:\/\/script\.google(usercontent)?\.com\/.+\/exec$/.test(url)) { err.textContent = 'La URL debe ser de script.google.com y terminar en /exec.'; err.style.display = 'block'; return; }
+  const cfg = ensureSecret(), prev = cfg.url; cfg.url = url;
+  try { await fetchIdeas(); save(); toast('Google Sheets conectado. Actualiza el portal de cada cliente para activar las ideas.'); openIdeas(); }
+  catch { cfg.url = prev; err.textContent = 'No respondió bien. Revisa que pegaste el código con tu clave (botón "Copiar código"), que implementaste como "Aplicación web" con acceso "Cualquier usuario" y que la URL es la correcta.'; err.style.display = 'block'; }
 };
 
 // Conectar / desconectar GitHub en este dispositivo
