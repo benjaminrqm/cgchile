@@ -97,6 +97,11 @@ button,input,select{font:inherit;color:inherit}
 .actions{display:flex;gap:8px;justify-content:flex-end;margin-top:8px}
 .actions .left{margin-right:auto}
 .empty{padding:60px;text-align:center;color:var(--text2)}
+.field textarea{border:1px solid #d2d2d7;border-radius:9px;padding:9px 11px;font:inherit;resize:vertical;min-height:70px}
+.field textarea:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px rgba(0,113,227,.2)}
+.sheet.wide{width:min(620px,94vw);max-height:92vh;overflow:auto}
+
+.portal-box{background:#f5f5f7;border-radius:12px;padding:12px 14px;font-size:13px;line-height:1.5;margin-bottom:12px;word-break:break-all}
 
 @media (max-width:800px){
   .app{grid-template-columns:1fr}
@@ -104,6 +109,7 @@ button,input,select{font:inherit;color:inherit}
   :root{--labelw:150px}
 }
 </style>
+<link rel="stylesheet" href="../assets/cal.css">
 </head>
 <body>
 <div class="app">
@@ -124,7 +130,9 @@ button,input,select{font:inherit;color:inherit}
       <div class="seg" id="viewSeg">
         <button data-view="gantt" class="on">Gantt</button>
         <button data-view="flujo">Flujo</button>
+        <button data-view="cal">Calendario</button>
       </div>
+      <button class="btn ghost" id="portalBtn" style="display:none">Portal del cliente</button>
       <button class="btn" id="newTask">＋ Tarea</button>
     </div>
     <div class="view" id="view"></div>
@@ -149,6 +157,54 @@ button,input,select{font:inherit;color:inherit}
       <button type="button" class="btn danger left" id="deleteTask">Eliminar</button>
       <button type="button" class="btn ghost" data-close>Cancelar</button>
       <button class="btn" type="submit">Guardar</button>
+    </div>
+  </form>
+</div>
+
+<!-- Modal pieza de contenido -->
+<div class="modal" id="postModal">
+  <form class="sheet wide" id="postForm">
+    <h2 id="postFormTitle">Nueva pieza</h2>
+    <div class="row2">
+      <div class="field"><label>Cliente</label><select name="client" id="postClient"></select></div>
+      <div class="row2" style="gap:8px">
+        <div class="field"><label>Fecha</label><input type="date" name="date" required></div>
+        <div class="field"><label>Hora</label><input type="time" name="time"></div>
+      </div>
+    </div>
+    <div class="row2">
+      <div class="field"><label>Formato</label><select name="type" id="postType"></select></div>
+      <div class="field"><label>Código</label><input name="code" placeholder="Ej: P01, C03, H12"></div>
+    </div>
+    <div class="field"><label>Título</label><input name="title" required placeholder="Ej: ¿Agotamiento o golpe de calor?"></div>
+    <div class="row2">
+      <div class="field"><label>Tema / especialidad</label><input name="tag" placeholder="Ej: Cardiología"></div>
+      <div class="field"><label>Estado</label><select name="status" id="postStatus"></select></div>
+    </div>
+    <div class="field"><label>Copy (lo ve el cliente)</label><textarea name="copy" rows="7"></textarea></div>
+    <div class="field"><label>Notas internas (solo tú)</label><textarea name="notes" rows="3"></textarea></div>
+    <div class="actions">
+      <button type="button" class="btn danger left" id="deletePost">Eliminar</button>
+      <button type="button" class="btn ghost" data-close>Cancelar</button>
+      <button class="btn" type="submit">Guardar</button>
+    </div>
+  </form>
+</div>
+
+<!-- Modal portal del cliente -->
+<div class="modal" id="portalModal">
+  <form class="sheet" id="portalForm">
+    <h2 id="portalTitle">Portal del cliente</h2>
+    <p style="color:var(--text2);margin:0 0 12px;line-height:1.5">El cliente ve <b>solo su calendario</b> (fechas, formatos, títulos, copys y estados), protegido con contraseña. Las notas internas nunca se publican.</p>
+    <div class="portal-box" id="portalInfo"></div>
+    <div class="field"><label>Contraseña del cliente</label>
+      <div style="display:flex;gap:8px"><input name="password" required minlength="8" style="flex:1" autocomplete="off"><button type="button" class="btn ghost" id="genPass">Generar</button></div>
+    </div>
+    <p id="portalError" style="color:#ff3b30;font-size:13px;margin:0 0 8px;display:none"></p>
+    <div class="actions">
+      <button type="button" class="btn ghost left" id="copyLink">Copiar link</button>
+      <button type="button" class="btn ghost" data-close>Cerrar</button>
+      <button class="btn" type="submit" id="publishBtn">Publicar</button>
     </div>
   </form>
 </div>
@@ -181,6 +237,7 @@ button,input,select{font:inherit;color:inherit}
   </form>
 </div>
 
+<script src="../assets/cal.js"></script>
 <script>
 /* ============ Datos ============ */
 const STATUSES = [
@@ -225,7 +282,9 @@ const SAMPLE = {
 const cached = JSON.parse(localStorage.getItem(KEY) || 'null');
 let db = cached?.data || cached?.clients && cached || SAMPLE;   // acepta el formato antiguo
 let sync = { version: cached?.version || 0, dirty: !!cached?.dirty, saving: false, timer: null, status: 'loading' };
-let state = { client:'all', view:'gantt', editing:null };
+let state = { client:'all', view:'gantt', editing:null, calMode:'month', cursor:new Date(), editingPost:null };
+const norm = d => { d.clients ||= []; d.tasks ||= []; d.posts ||= []; return d; };
+norm(db);
 
 sync.base = cached?.base || null;   // última versión que este equipo vio en el servidor
 const persistLocal = () => localStorage.setItem(KEY, JSON.stringify({ data: db, version: sync.version, dirty: sync.dirty, base: sync.base }));
@@ -235,10 +294,10 @@ const persistLocal = () => localStorage.setItem(KEY, JSON.stringify({ data: db, 
 function merge(base, mine, theirs){
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   const out = {};
-  for (const key of ['clients', 'tasks']) {
+  for (const key of ['clients', 'tasks', 'posts']) {
     const B = new Map((base?.[key] || []).map(x => [x.id, x]));
-    const M = new Map(mine[key].map(x => [x.id, x]));
-    const T = new Map(theirs[key].map(x => [x.id, x]));
+    const M = new Map((mine[key] || []).map(x => [x.id, x]));
+    const T = new Map((theirs[key] || []).map(x => [x.id, x]));
     const result = [];
     for (const id of new Set([...T.keys(), ...M.keys()])) {
       const b = B.get(id), m = M.get(id), t = T.get(id);
@@ -332,7 +391,7 @@ async function push(){
       if (sync.dirty) setTimeout(push, 0);
     } else if (status === 409) {
       // Otro dispositivo guardó antes: se combinan ambos cambios y se vuelve a enviar.
-      db = merge(sync.base, db, body.data); sync.version = body.version; sync.base = body.data;
+      db = norm(merge(sync.base, db, body.data)); sync.version = body.version; sync.base = body.data;
       persistLocal(); render();
       toast('Se combinaron tus cambios con los de otro dispositivo.');
       sync.saving = false; return push();
@@ -350,7 +409,7 @@ async function pull(){
     if (body.version === 0) {             // servidor vacío: se sube lo que hay en este equipo
       sync.dirty = true; return push();
     }
-    if (body.version !== sync.version) { db = body.data; sync.version = body.version; sync.base = body.data; persistLocal(); render(); }
+    if (body.version !== sync.version) { db = norm(body.data); sync.version = body.version; sync.base = body.data; persistLocal(); render(); }
     else if (!sync.base) { sync.base = body.data; persistLocal(); }
     setSync('ok');
   } catch (e) { setSync(e.auth ? 'auth' : 'offline'); }
@@ -447,10 +506,29 @@ function renderFlujo(){
   }).join('')}</div>`;
 }
 
+/* ============ Calendario de contenidos ============ */
+const visiblePosts = () => db.posts.filter(p => state.client==='all' || p.client===state.client);
+function renderCal(){
+  const posts = visiblePosts(), mode = state.calMode;
+  const opts = state.client==='all' ? { clientColor: id => clientById(id).color } : {};
+  return `<div class="cal-bar">
+      <h3>${Cal.title(state.cursor, mode)}</h3>
+      <div class="seg" id="calModeSeg"><button data-mode="week" class="${mode==='week'?'on':''}">Semana</button><button data-mode="month" class="${mode==='month'?'on':''}">Mes</button></div>
+      <div class="cal-nav"><button data-move="-1" aria-label="Anterior">‹</button><button class="today-btn" data-move="0">Hoy</button><button data-move="1" aria-label="Siguiente">›</button></div>
+    </div>
+    <div class="legend">${Cal.legendHTML()}${state.client==='all' ? ' · <span>Borde izquierdo = color del cliente</span>' : ''}</div>
+    <div class="cal-wrap">${mode==='week' ? Cal.weekHTML(posts, state.cursor, opts) : Cal.monthHTML(posts, state.cursor, opts)}</div>`;
+}
+
 /* ============ Render ============ */
 function render(){
   renderSide();
-  document.getElementById('view').innerHTML = state.view==='gantt' ? renderGantt() : renderFlujo();
+  const isCal = state.view==='cal';
+  const v = document.getElementById('view');
+  v.classList.toggle('calmode', isCal);
+  v.innerHTML = isCal ? renderCal() : state.view==='gantt' ? renderGantt() : renderFlujo();
+  document.getElementById('newTask').textContent = isCal ? '＋ Pieza' : '＋ Tarea';
+  document.getElementById('portalBtn').style.display = isCal && state.client!=='all' ? '' : 'none';
   document.querySelectorAll('#viewSeg button').forEach(b=>b.classList.toggle('on', b.dataset.view===state.view));
   if(state.view==='gantt'){ // centrar en hoy
     const g = document.querySelector('.gantt'), line = document.querySelector('.todayline');
@@ -467,7 +545,17 @@ document.getElementById('viewSeg').addEventListener('click', e => {
   const b = e.target.closest('button'); if(!b) return; state.view = b.dataset.view; render();
 });
 document.getElementById('view').addEventListener('click', e => {
-  const el = e.target.closest('[data-task]'); if(el) openTask(+el.dataset.task);
+  const el = e.target.closest('[data-task]'); if(el) return openTask(+el.dataset.task);
+  const p = e.target.closest('[data-post]'); if(p) return openPost(p.dataset.post);
+  const mv = e.target.closest('[data-move]'); if(mv){ state.cursor = Cal.move(state.cursor, state.calMode, +mv.dataset.move); return render(); }
+  const md = e.target.closest('[data-mode]'); if(md){ state.calMode = md.dataset.mode; return render(); }
+  const more = e.target.closest('[data-week]'); if(more){ state.calMode='week'; state.cursor=new Date(more.dataset.week+'T00:00'); return render(); }
+  const n = e.target.closest('[data-day]'); if(n) return openPost(null, n.dataset.day);
+});
+// Doble clic en un día vacío crea una pieza (como en iCloud)
+document.getElementById('view').addEventListener('dblclick', e => {
+  if (e.target.closest('[data-post]')) return;
+  const d = e.target.closest('[data-date]'); if(d) openPost(null, d.dataset.date);
 });
 
 // Drag & drop en Flujo
@@ -499,7 +587,90 @@ function openTask(id){
   document.getElementById('deleteTask').style.display = id ? '' : 'none';
   taskModal.classList.add('open'); taskForm.elements.title.focus();
 }
-document.getElementById('newTask').onclick = () => openTask();
+document.getElementById('newTask').onclick = () => state.view==='cal' ? openPost() : openTask();
+
+// Piezas de contenido
+const postModal = document.getElementById('postModal'), postForm = document.getElementById('postForm');
+const POST_FIELDS = ['client','date','time','type','code','title','tag','status','copy','notes'];
+function openPost(id, date){
+  state.editingPost = id ?? null;
+  const p = id ? db.posts.find(x=>String(x.id)===String(id))
+               : {client: state.client==='all' ? db.clients[0]?.id : state.client, date: date || Cal.iso(new Date()), type:'post', status:'idea'};
+  document.getElementById('postClient').innerHTML = db.clients.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('');
+  document.getElementById('postType').innerHTML = Cal.TYPES.map(t=>`<option value="${t.id}">${t.name}</option>`).join('');
+  document.getElementById('postStatus').innerHTML = Cal.PSTATUS.map(s=>`<option value="${s.id}">${s.icon} ${s.name}</option>`).join('');
+  POST_FIELDS.forEach(k => postForm.elements[k].value = p[k] || '');
+  document.getElementById('postFormTitle').textContent = id ? 'Editar pieza' : 'Nueva pieza';
+  document.getElementById('deletePost').style.display = id ? '' : 'none';
+  postModal.classList.add('open'); postForm.elements.title.focus();
+}
+postForm.onsubmit = e => {
+  e.preventDefault();
+  const f = Object.fromEntries(new FormData(postForm));
+  if (state.editingPost) Object.assign(db.posts.find(p=>String(p.id)===String(state.editingPost)), f);
+  else db.posts.push({id: 'p'+Date.now(), ...f});
+  save(); postModal.classList.remove('open'); render();
+};
+document.getElementById('deletePost').onclick = () => {
+  if(!confirm('¿Eliminar esta pieza?')) return;
+  db.posts = db.posts.filter(p=>String(p.id)!==String(state.editingPost)); save(); postModal.classList.remove('open'); render();
+};
+
+/* ---- Portal del cliente: publica SOLO el calendario de ese cliente, cifrado con su contraseña,
+   en el repo público de la web (docs/c/<slug>.json). Sin la contraseña el archivo es ilegible. ---- */
+const SITE = { owner:'benjaminrqm', repo:'cgchile', branch:'main', base: location.origin + location.pathname.replace(/organizador\/?.*$/, '') };
+const portalModal = document.getElementById('portalModal'), portalForm = document.getElementById('portalForm');
+const slugify = s => s.normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
+const portalLink = c => `${SITE.base}cliente/?c=${c.portal.slug}`;
+function genPassword(){
+  const abc = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789', r = crypto.getRandomValues(new Uint8Array(12));
+  return Array.from(r, b => abc[b % abc.length]).join('').replace(/(.{4})(?!$)/g,'$1-');
+}
+function openPortal(){
+  const c = clientById(state.client);
+  c.portal ||= { slug: slugify(c.name) || c.id, password: '', publishedAt: null };
+  document.getElementById('portalTitle').textContent = `Portal · ${c.name}`;
+  portalForm.elements.password.value = c.portal.password || genPassword();
+  const n = db.posts.filter(p=>p.client===c.id).length;
+  document.getElementById('portalInfo').innerHTML = `<b>Link:</b> ${esc(portalLink(c))}<br><b>Piezas:</b> ${n}<br><b>Última publicación:</b> ${c.portal.publishedAt ? new Date(c.portal.publishedAt).toLocaleString('es-CL') : 'nunca'}`;
+  document.getElementById('publishBtn').textContent = c.portal.publishedAt ? 'Actualizar portal' : 'Publicar portal';
+  document.getElementById('portalError').style.display = 'none';
+  portalModal.classList.add('open');
+}
+document.getElementById('portalBtn').onclick = openPortal;
+document.getElementById('genPass').onclick = () => portalForm.elements.password.value = genPassword();
+document.getElementById('copyLink').onclick = async () => {
+  const c = clientById(state.client); if(!c.portal) return;
+  await navigator.clipboard.writeText(`${portalLink(c)}\nContraseña: ${portalForm.elements.password.value}`);
+  toast('Link y contraseña copiados');
+};
+async function sitePut(path, content, message){
+  const token = getToken(); if(!token) throw authErr();
+  const url = `https://api.github.com/repos/${SITE.owner}/${SITE.repo}/contents/${path}`;
+  const headers = { 'Authorization': `Bearer ${token}`, 'Accept': 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' };
+  const cur = await fetch(`${url}?ref=${SITE.branch}`, { headers, cache:'no-store' });
+  if (cur.status === 401 || cur.status === 403) throw authErr();
+  const sha = cur.ok ? (await cur.json()).sha : undefined;
+  const res = await fetch(url, { method:'PUT', headers, body: JSON.stringify({ message, branch: SITE.branch, content: b64encode(content), ...(sha ? {sha} : {}) }) });
+  if (res.status === 401 || res.status === 403 || res.status === 404) throw authErr();
+  if (!res.ok) throw new Error('put ' + res.status);
+}
+portalForm.onsubmit = async e => {
+  e.preventDefault();
+  const c = clientById(state.client), pass = portalForm.elements.password.value.trim();
+  const btn = document.getElementById('publishBtn'), err = document.getElementById('portalError');
+  btn.disabled = true; btn.textContent = 'Publicando…'; err.style.display = 'none';
+  try {
+    const posts = db.posts.filter(p=>p.client===c.id).map(({notes, ...p}) => p);   // sin notas internas
+    const box = await Cal.encrypt(pass, { client: { name: c.name, color: c.color }, posts, publishedAt: new Date().toISOString() });
+    await sitePut(`docs/c/${c.portal.slug}.json`, JSON.stringify(box), `Portal ${c.portal.slug}: actualización`);
+    c.portal.password = pass; c.portal.publishedAt = new Date().toISOString(); save();
+    openPortal(); toast('Portal publicado. Estará visible en ~1 minuto.');
+  } catch (ex) {
+    err.textContent = ex.auth ? 'Tu token no tiene permiso para escribir en el repo "cgchile". Agrégalo al token en GitHub.' : 'No se pudo publicar. Revisa tu conexión.';
+    err.style.display = 'block'; btn.disabled = false; btn.textContent = 'Publicar portal';
+  }
+};
 taskForm.onsubmit = e => {
   e.preventDefault();
   const f = Object.fromEntries(new FormData(taskForm));
