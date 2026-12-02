@@ -633,15 +633,26 @@ function openPortal(){
   portalForm.elements.password.value = c.portal.password || genPassword();
   const n = db.posts.filter(p=>p.client===c.id).length;
   document.getElementById('portalInfo').innerHTML = `<b>Link:</b> ${esc(portalLink(c))}<br><b>Piezas:</b> ${n}<br><b>Última publicación:</b> ${c.portal.publishedAt ? new Date(c.portal.publishedAt).toLocaleString('es-CL') : 'nunca'}`;
-  document.getElementById('publishBtn').textContent = c.portal.publishedAt ? 'Actualizar portal' : 'Publicar portal';
-  document.getElementById('portalError').style.display = 'none';
+  portalDirty();
   portalModal.classList.add('open');
 }
 document.getElementById('portalBtn').onclick = openPortal;
-document.getElementById('genPass').onclick = () => portalForm.elements.password.value = genPassword();
+// Si la contraseña del campo no es la publicada, se avisa y no se deja copiar (evita mandar una que no funciona)
+function portalDirty(){
+  const c = clientById(state.client), f = portalForm.elements.password.value.trim();
+  const changed = !!c.portal?.publishedAt && f !== c.portal.password;
+  const err = document.getElementById('portalError');
+  err.textContent = changed ? 'Esta contraseña todavía no está publicada. Haz clic en "Publicar con nueva contraseña" o se mantiene la anterior.' : '';
+  err.style.display = changed ? 'block' : 'none';
+  document.getElementById('publishBtn').textContent = changed ? 'Publicar con nueva contraseña' : (c.portal?.publishedAt ? 'Actualizar portal' : 'Publicar portal');
+  document.getElementById('copyLink').disabled = !c.portal?.publishedAt || changed;
+  return changed;
+}
+document.getElementById('genPass').onclick = () => { portalForm.elements.password.value = genPassword(); portalDirty(); };
+portalForm.elements.password.addEventListener('input', portalDirty);
 document.getElementById('copyLink').onclick = async () => {
-  const c = clientById(state.client); if(!c.portal) return;
-  await navigator.clipboard.writeText(`${portalLink(c)}\nContraseña: ${portalForm.elements.password.value}`);
+  const c = clientById(state.client); if(!c.portal?.publishedAt || portalDirty()) return;
+  await navigator.clipboard.writeText(`${portalLink(c)}\nContraseña: ${c.portal.password}`);   // siempre la publicada
   toast('Link y contraseña copiados');
 };
 async function sitePut(path, content, message){
@@ -668,7 +679,7 @@ portalForm.onsubmit = async e => {
     openPortal(); toast('Portal publicado. Estará visible en ~1 minuto.');
   } catch (ex) {
     err.textContent = ex.auth ? 'Tu token no tiene permiso para escribir en el repo "cgchile". Agrégalo al token en GitHub.' : 'No se pudo publicar. Revisa tu conexión.';
-    err.style.display = 'block'; btn.disabled = false; btn.textContent = 'Publicar portal';
+    err.style.display = 'block'; btn.disabled = false; btn.textContent = 'Reintentar';
   }
 };
 taskForm.onsubmit = e => {

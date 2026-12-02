@@ -172,7 +172,8 @@ gateForm.onsubmit = async e => {
   e.preventDefault();
   const btn = document.getElementById('gateBtn'), err = document.getElementById('gateErr');
   btn.disabled = true; btn.textContent = 'Abriendo…'; err.textContent = '';
-  const pass = gateForm.elements.pass.value;
+  // Tolera espacios o saltos de línea al pegar, y el texto "Contraseña:" si se copió el mensaje completo
+  const pass = gateForm.elements.pass.value.replace(/^[\s\S]*contraseña:\s*/i, '').trim();
   try {
     data = await load(pass);
     if (gateForm.elements.remember.checked) localStorage.setItem(PASS_KEY, pass);
