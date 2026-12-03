@@ -44,7 +44,8 @@ p { margin: 0; }
   max-width: var(--maxw); margin: 0 auto; padding: 0 22px;
   height: 48px; display: flex; align-items: center; justify-content: space-between;
 }
-.nav__logo { font-weight: 600; font-size: 17px; letter-spacing: -0.02em; }
+.nav__logo { display: flex; align-items: center; }
+.nav__logo img { height: 18px; width: auto; display: block; }
 .nav__links { display: flex; gap: 32px; font-size: 13px; color: var(--text); }
 .nav__links a { opacity: .8; transition: opacity .2s; }
 .nav__links a:hover { opacity: 1; }
