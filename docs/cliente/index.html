@@ -27,13 +27,15 @@ button,input{font:inherit;color:inherit}
 .gate label{display:flex;gap:8px;align-items:center;justify-content:center;font-size:13px;color:var(--text2);margin-bottom:16px}
 .gate .err{color:#ff3b30;font-size:13px;min-height:18px;margin-bottom:6px}
 .gate .btn{width:100%}
-.lock{line-height:0}
+.brand-gate{display:block;height:26px;width:auto;margin:4px auto 22px}
 
 /* App */
 .app{display:none;flex-direction:column;height:100%}
 .app.on{display:flex}
 .head{display:flex;align-items:center;gap:10px;padding:12px 20px;border-bottom:1px solid var(--line)}
 .head .who{font-weight:600;display:flex;align-items:center;gap:8px;flex:1}
+.head .brand{height:16px;width:auto;display:block;flex:none}
+.head .sep{width:1px;height:18px;background:#d2d2d7;margin:0 4px;flex:none}
 .head small{color:var(--text2);font-weight:400}
 .out{border:0;background:none;color:var(--accent);cursor:pointer;font-size:13px}
 .view{flex:1;display:flex;flex-direction:column;min-height:0}
@@ -57,7 +59,7 @@ button,input{font:inherit;color:inherit}
 .sheet .copy{white-space:pre-wrap;line-height:1.55;background:#f5f5f7;border-radius:12px;padding:14px 16px;font-size:15px}
 .pill{font-size:12px;padding:3px 9px;border-radius:980px;background:#f0f0f3}
 .foot{font-size:12px;color:var(--text2);text-align:center;padding:10px;border-top:1px solid var(--line)}
-@media (max-width:700px){ .cal-bar h3{font-size:20px} .legend{display:none} }
+@media (max-width:700px){ .head{padding:10px 14px;gap:8px} .head .brand{height:12px} .head small{display:none} .head .who{font-size:13px;min-width:0} .head .who span:last-of-type{overflow:hidden;text-overflow:ellipsis;white-space:nowrap} .cal-bar h3{font-size:20px} .legend{display:none} }
 /* Panel derecho: plan + ideas */
 .body{flex:1;display:flex;min-height:0}
 .body .view{min-width:0}
@@ -76,7 +78,7 @@ button,input{font:inherit;color:inherit}
 .sent{margin-top:12px}
 .sent .it{border-top:1px solid var(--line);padding:10px 0;font-size:13.5px;line-height:1.45;white-space:pre-wrap}
 .sent .it small{display:block;color:var(--text2);font-size:12px;margin-top:3px}
-.sideBtn{display:none;border:1px solid #d2d2d7;background:#fff;border-radius:980px;padding:5px 12px;cursor:pointer;font-size:13px}
+.sideBtn{white-space:nowrap;display:none;border:1px solid #d2d2d7;background:#fff;border-radius:980px;padding:5px 12px;cursor:pointer;font-size:13px}
 @media (max-width:900px){
   .side{display:none;width:100%;border-left:0}
   .body.showSide .side{display:block}
@@ -89,7 +91,7 @@ button,input{font:inherit;color:inherit}
 
 <div class="gate" id="gate">
   <form id="gateForm">
-    <div class="lock"><svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#0071e3" stroke-width="1.6" stroke-linecap="round"><rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg></div>
+    <img class="brand-gate" src="../assets/brand/creator-growth-negro.png" alt="Creator Growth">
     <h1 id="gateTitle">Calendario de contenidos</h1>
     <p>Ingresa la contraseña que te enviamos para ver tu calendario.</p>
     <input type="password" name="pass" placeholder="Contraseña" autocomplete="current-password" required>
@@ -101,7 +103,7 @@ button,input{font:inherit;color:inherit}
 
 <div class="app" id="app">
   <div class="head">
-    <div class="who"><span class="dot" id="cDot"></span><span id="cName"></span> <small id="updated"></small></div>
+    <div class="who"><img class="brand" src="../assets/brand/creator-growth-negro.png" alt="Creator Growth"><span class="sep"></span><span class="dot" id="cDot"></span><span id="cName"></span> <small id="updated"></small></div>
     <button class="sideBtn" id="sideBtn">Plan e ideas</button>
     <button class="out" id="logout">Salir</button>
   </div>
