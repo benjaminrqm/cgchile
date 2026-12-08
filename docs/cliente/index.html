@@ -25,7 +25,8 @@ button,input{font:inherit;color:inherit}
 .gate form{background:#fff;border-radius:20px;padding:32px 28px;width:min(380px,100%);box-shadow:0 10px 40px rgba(0,0,0,.08);text-align:center}
 .gate h1{font-size:24px;margin:8px 0 6px;letter-spacing:-.02em}
 .gate p{color:var(--text2);margin:0 0 20px;line-height:1.5}
-.gate input[type=password]{width:100%;border:1px solid #d2d2d7;border-radius:11px;padding:12px 14px;font-size:16px;margin-bottom:10px}
+.gate .flabel{display:block;text-align:left;font-size:12.5px;font-weight:600;color:var(--text2);margin:0 0 5px 2px}
+.gate input[type=password],.gate input[type=text]{width:100%;border:1px solid #d2d2d7;border-radius:11px;padding:12px 14px;font-size:16px;margin-bottom:10px}
 .gate input:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px rgba(0,113,227,.2)}
 .gate label{display:flex;gap:8px;align-items:center;justify-content:center;font-size:13px;color:var(--text2);margin-bottom:16px}
 .gate .err{color:#ff3b30;font-size:13px;min-height:18px;margin-bottom:6px}
@@ -120,7 +121,10 @@ button,input{font:inherit;color:inherit}
   <form id="gateForm">
     <img class="brand-gate" src="../assets/brand/creator-growth-negro.png" alt="Creator Growth">
     <h1 id="gateTitle">Calendario de contenidos</h1>
-    <p>Ingresa la contraseña que te enviamos para ver tu calendario.</p>
+    <p>Ingresa el nombre de tu marca y la contraseña que te enviamos.</p>
+    <span class="flabel">Usuario</span>
+    <input type="text" name="user" placeholder="Nombre de tu marca" autocomplete="username" autocapitalize="words" spellcheck="false" required>
+    <span class="flabel">Contraseña</span>
     <input type="password" name="pass" placeholder="Contraseña" autocomplete="current-password" required>
     <div class="err" id="gateErr"></div>
     <label><input type="checkbox" name="remember" checked> Recordar en este dispositivo</label>
@@ -145,8 +149,11 @@ button,input{font:inherit;color:inherit}
 
 <script src="../assets/cal.js"></script>
 <script>
-const slug = new URLSearchParams(location.search).get('c') || '';
-const PASS_KEY = 'cg-portal-' + slug;
+// Usuario = nombre de la marca. Se convierte al identificador del calendario (docs/c/<slug>.json).
+const ALIAS = { 'cso': 'clinica-sol-oriente', 'sol-oriente': 'clinica-sol-oriente', 'clinica-sol-oriente': 'clinica-sol-oriente', 'mp': 'medical-plaza', 'medical-plaza': 'medical-plaza' };
+const toSlug = s => { const k = String(s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,''); return ALIAS[k] || k; };
+let slug = new URLSearchParams(location.search).get('c') || localStorage.getItem('cg-portal-last') || '';
+let PASS_KEY = 'cg-portal-' + slug;
 let data = null, state = { mode: matchMedia('(max-width:700px)').matches ? 'list' : 'month', cursor: new Date() };
 const { esc } = Cal;
 
@@ -328,7 +335,7 @@ document.getElementById('view').addEventListener('click', e => {
 document.getElementById('detail').addEventListener('click', e => { if (e.target.id === 'detail') e.target.classList.remove('open'); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') document.getElementById('detail').classList.remove('open'); });
 document.getElementById('sideBtn').onclick = e => { const b = document.getElementById('body'); b.classList.toggle('showSide'); e.target.textContent = b.classList.contains('showSide') ? 'Calendario' : 'Plan e ideas'; };
-document.getElementById('logout').onclick = () => { localStorage.removeItem(PASS_KEY); location.reload(); };
+document.getElementById('logout').onclick = () => { localStorage.removeItem(PASS_KEY); localStorage.removeItem('cg-portal-last'); location.href = location.pathname; };
 
 const gateForm = document.getElementById('gateForm');
 gateForm.onsubmit = async e => {
@@ -337,20 +344,24 @@ gateForm.onsubmit = async e => {
   btn.disabled = true; btn.textContent = 'Abriendo…'; err.textContent = '';
   // Tolera espacios o saltos de línea al pegar, y el texto "Contraseña:" si se copió el mensaje completo
   const pass = gateForm.elements.pass.value.replace(/^[\s\S]*contraseña:\s*/i, '').trim();
+  slug = toSlug(gateForm.elements.user.value); PASS_KEY = 'cg-portal-' + slug;
   try {
     data = await load(pass);
-    if (gateForm.elements.remember.checked) localStorage.setItem(PASS_KEY, pass);
+    if (gateForm.elements.remember.checked) { localStorage.setItem(PASS_KEY, pass); localStorage.setItem('cg-portal-last', slug); }
+    history.replaceState(null, '', `?c=${encodeURIComponent(slug)}`);
     show();
   } catch (ex) {
-    err.textContent = ex.missing ? 'Este calendario no existe o aún no se publica.' : 'Contraseña incorrecta.';
+    err.textContent = 'Usuario o contraseña incorrectos.';
   } finally { btn.disabled = false; btn.textContent = 'Ver calendario'; }
 };
 
 (async () => {
-  if (!slug) { document.getElementById('gateErr').textContent = 'Falta el nombre del calendario en el link.'; return; }
-  const saved = localStorage.getItem(PASS_KEY);
+  const saved = slug && localStorage.getItem(PASS_KEY);
   if (saved) { try { data = await load(saved); return show(); } catch { localStorage.removeItem(PASS_KEY); } }
-  gateForm.elements.pass.focus();
+  // Con link directo (?c=...) el usuario viene ya escrito
+  const fromLink = new URLSearchParams(location.search).get('c');
+  if (fromLink) { gateForm.elements.user.value = fromLink.split('-').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' '); gateForm.elements.pass.focus(); }
+  else gateForm.elements.user.focus();
 })();
 </script>
 </body>
