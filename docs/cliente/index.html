@@ -88,6 +88,30 @@ button,input{font:inherit;color:inherit}
   .body.showSide .view{display:none}
   .sideBtn{display:inline-block}
 }
+.res{padding:20px;max-width:1100px}
+.res h4{margin:26px 0 10px;font-size:13px;font-weight:600;color:var(--text2);text-transform:uppercase;letter-spacing:.06em}
+.res h4:first-child{margin-top:0}
+.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.tile{border:1px solid var(--line);border-radius:14px;padding:14px 16px}
+.tile .n{font-size:28px;font-weight:700;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.tile .l{font-size:12.5px;color:var(--text2);margin-top:2px}
+.tile .d{font-size:12px;color:var(--text2);margin-top:6px}
+.bars{position:relative;display:flex;align-items:flex-end;gap:2px;height:180px;border-bottom:1px solid var(--line);padding-top:8px}
+.bars .b{flex:1;display:flex;align-items:flex-end;height:100%;cursor:pointer}
+.bars .b i{display:block;width:100%;background:#a9c8f0;border-radius:4px 4px 0 0;min-height:2px}
+.bars .b.on i,.bars .b:hover i{background:var(--accent)}
+.bars-x{display:flex;gap:2px;font-size:11px;color:var(--text2);margin-top:6px}
+.bars-x span{flex:1;text-align:center;white-space:nowrap;overflow:hidden}
+.tip{position:absolute;pointer-events:none;background:#1d1d1f;color:#fff;font-size:12px;padding:6px 9px;border-radius:8px;white-space:nowrap;transform:translate(-50%,-110%);display:none;z-index:5}
+.top{width:100%;border-collapse:collapse;font-size:13.5px}
+.top td,.top th{padding:9px 8px;border-bottom:1px solid var(--line);text-align:left}
+.top th{font-size:12px;color:var(--text2);font-weight:500}
+.top td.r,.top th.r{text-align:right;font-variant-numeric:tabular-nums}
+.top tr[data-post]{cursor:pointer}.top tr[data-post]:hover td{background:#f5f5f7}
+.mgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:14px 0 4px}
+.mgrid div{background:#f5f5f7;border-radius:10px;padding:9px 10px}
+.mgrid b{display:block;font-size:17px;font-variant-numeric:tabular-nums}.mgrid span{font-size:11.5px;color:var(--text2)}
+@media (max-width:700px){.tiles,.mgrid{grid-template-columns:repeat(2,1fr)}.bars{height:130px}}
 </style>
 </head>
 <body>
@@ -146,14 +170,14 @@ function renderList(){
     const t = Cal.typeOf(p.type), s = Cal.statusOf(p.status);
     html += `<div class="litem" data-post="${esc(p.id)}" style="border-color:${t.color}">
       <div><div class="t">${p.code ? esc(p.code)+' · ' : ''}${esc(p.title)}</div>
-      <div class="k">${p.time ? esc(p.time)+' · ' : ''}${t.name}${p.tag ? ' · '+esc(p.tag) : ''}</div></div>
+      <div class="k">${p.time ? esc(p.time)+' · ' : ''}${t.name}${p.tag ? ' · '+esc(p.tag) : ''}${p.metrics?.views != null ? ' · '+fmt(p.metrics.views)+' visualizaciones' : ''}</div></div>
       <div class="s">${s.icon} ${s.name}</div></div>`;
   });
   return `<div class="list">${html || '<div class="empty">No hay piezas programadas este mes.</div>'}</div>`;
 }
 
 function render(){
-  const m = state.mode, calMode = m === 'list' ? 'month' : m;
+  const m = state.mode, calMode = (m === 'list' || m === 'results') ? 'month' : m;
   document.getElementById('view').innerHTML = `
     <div class="cal-bar">
       <h3>${Cal.title(state.cursor, calMode)}</h3>
@@ -161,12 +185,59 @@ function render(){
         <button data-mode="list" class="${m==='list'?'on':''}">Lista</button>
         <button data-mode="week" class="${m==='week'?'on':''}">Semana</button>
         <button data-mode="month" class="${m==='month'?'on':''}">Mes</button>
+        ${hasMetrics() ? `<button data-mode="results" class="${m==='results'?'on':''}">Resultados</button>` : ''}
       </div>
       <div class="cal-nav"><button data-move="-1" aria-label="Anterior">‹</button><button class="today-btn" data-move="0">Hoy</button><button data-move="1" aria-label="Siguiente">›</button></div>
     </div>
-    <div class="legend">${Cal.legendHTML()}</div>
-    <div class="cal-wrap">${m==='list' ? renderList() : m==='week' ? Cal.weekHTML(data.posts, state.cursor) : Cal.monthHTML(data.posts, state.cursor)}</div>`;
+    ${m==='results' ? '' : `<div class="legend">${Cal.legendHTML()}</div>`}
+    <div class="cal-wrap">${m==='results' ? renderResults() : m==='list' ? renderList() : m==='week' ? Cal.weekHTML(data.posts, state.cursor) : Cal.monthHTML(data.posts, state.cursor)}</div>`;
   renderSide();
+  if (m==='results') wireBars();
+}
+
+
+/* ---- Resultados: métricas de Meta por mes (solo piezas con métricas) ---- */
+const fmt = n => n == null ? '—' : Number(n).toLocaleString('es-CL');
+const hasMetrics = () => data.posts.some(p => p.metrics);
+const mKey = d => d.slice(0,7);
+function monthSums(){
+  const by = {};
+  data.posts.forEach(p => { if (!p.metrics) return; const k = mKey(p.date); const o = by[k] ||= { n:0, views:0, inter:0, follows:0, reach:0 };
+    o.n++; o.views += p.metrics.views||0; o.inter += p.metrics.interactions||0; o.follows += p.metrics.follows||0; o.reach += p.metrics.reach||0; });
+  return by;
+}
+function delta(cur, prev){
+  if (!prev) return '';
+  const pct = Math.round((cur - prev) / prev * 100);
+  return `${pct >= 0 ? '+' : ''}${pct} % vs. mes anterior`;
+}
+function renderResults(){
+  const by = monthSums(), keys = Object.keys(by).sort();
+  const mk = Cal.monthKey(state.cursor), cur = by[mk], prevKey = Cal.monthKey(new Date(state.cursor.getFullYear(), state.cursor.getMonth()-1, 1)), prev = by[prevKey];
+  const tot = keys.reduce((a,k)=>({ n:a.n+by[k].n, views:a.views+by[k].views, inter:a.inter+by[k].inter, follows:a.follows+by[k].follows }), {n:0,views:0,inter:0,follows:0});
+  const max = Math.max(...keys.map(k=>by[k].views), 1);
+  const short = k => new Date(k+'-01T00:00').toLocaleDateString('es-CL',{month:'short'}).replace('.','') + (k.endsWith('-01') ? ' ' + k.slice(2,4) : '');
+  const tile = (n,l,d) => `<div class="tile"><div class="n">${fmt(n)}</div><div class="l">${l}</div>${d ? `<div class="d">${d}</div>` : ''}</div>`;
+  const top = data.posts.filter(p => p.metrics && mKey(p.date) === mk).sort((a,b)=>(b.metrics.views||0)-(a.metrics.views||0)).slice(0,8);
+  return `<div class="res">
+    <h4>${esc(Cal.monthName(mk))}</h4>
+    ${cur ? `<div class="tiles">${tile(cur.n,'Publicaciones')}${tile(cur.views,'Visualizaciones',delta(cur.views,prev?.views))}${tile(cur.inter,'Interacciones',delta(cur.inter,prev?.inter))}${tile(cur.follows,'Nuevos seguidores',delta(cur.follows,prev?.follows))}</div>`
+      : '<p class="muted">Este mes no tiene métricas registradas. Elige un mes en el gráfico.</p>'}
+    <h4>Visualizaciones por mes</h4>
+    <div class="bars" id="bars">${keys.map(k=>`<div class="b ${k===mk?'on':''}" data-month="${k}" data-tip="${esc(Cal.monthName(k))}: ${fmt(by[k].views)} visualizaciones · ${by[k].n} publicaciones"><i style="height:${Math.max(1, by[k].views/max*100)}%"></i></div>`).join('')}<div class="tip" id="tip"></div></div>
+    <div class="bars-x">${keys.map(k=>`<span>${short(k)}</span>`).join('')}</div>
+    <p class="muted" style="font-size:12.5px;margin-top:10px">Historial completo: ${fmt(tot.n)} publicaciones, ${fmt(tot.views)} visualizaciones, ${fmt(tot.inter)} interacciones y ${fmt(tot.follows)} nuevos seguidores. Fuente: Meta Business Suite (Facebook e Instagram).</p>
+    ${top.length ? `<h4>Lo más visto del mes</h4><table class="top"><tr><th>Pieza</th><th>Formato</th><th class="r">Visualizaciones</th><th class="r">Interacciones</th><th class="r">Seguidores</th></tr>
+      ${top.map(p=>`<tr data-post="${esc(p.id)}"><td>${esc(p.title)}</td><td>${Cal.typeOf(p.type).name}</td><td class="r">${fmt(p.metrics.views)}</td><td class="r">${fmt(p.metrics.interactions)}</td><td class="r">${fmt(p.metrics.follows)}</td></tr>`).join('')}</table>` : ''}
+  </div>`;
+}
+function wireBars(){
+  const bars = document.getElementById('bars'), tip = document.getElementById('tip'); if (!bars) return;
+  bars.addEventListener('mousemove', e => { const b = e.target.closest('.b'); if (!b) { tip.style.display='none'; return; }
+    const r = bars.getBoundingClientRect(), br = b.getBoundingClientRect(), bar = b.firstElementChild.getBoundingClientRect();
+    tip.textContent = b.dataset.tip; tip.style.display = 'block'; tip.style.left = (br.left - r.left + br.width/2) + 'px'; tip.style.top = (bar.top - r.top) + 'px'; });
+  bars.addEventListener('mouseleave', () => tip.style.display = 'none');
+  bars.addEventListener('click', e => { const b = e.target.closest('.b'); if (!b) return; state.cursor = new Date(b.dataset.month + '-01T00:00'); render(); });
 }
 
 /* ---- Panel derecho: plan del mes + ideas para el mes siguiente ---- */
@@ -233,6 +304,7 @@ function openDetail(id){
     <h2>${esc(p.title)}</h2>
     <div class="k" style="margin-bottom:14px"><span class="pill">${s.icon} ${s.name}</span>${p.tag ? `<span class="pill">${esc(p.tag)}</span>` : ''}</div>
     ${p.copy ? `<div class="copy">${esc(p.copy)}</div>` : '<p class="k">Copy pendiente.</p>'}
+    ${p.metrics ? `<div class="mgrid">${[['views','Visualizaciones'],['reach','Cuentas alcanzadas'],['interactions','Interacciones'],['follows','Nuevos seguidores'],['likes','Me gusta'],['comments','Comentarios'],['shares','Compartidos'],['saves','Guardados']].map(([k,l])=>`<div><b>${fmt(p.metrics[k])}</b><span>${l}</span></div>`).join('')}</div><div class="k" style="font-size:12px">Publicado en ${esc(p.metrics.platform.replace('FB+IG','Facebook e Instagram').replace(/\bFB\b/,'Facebook').replace(/\bIG\b/,'Instagram'))} · Fuente: Meta Business Suite</div>` : ''}
     <div style="text-align:right;margin-top:18px"><button class="btn" onclick="document.getElementById('detail').classList.remove('open')">Cerrar</button></div>`;
   document.getElementById('detail').classList.add('open');
 }
