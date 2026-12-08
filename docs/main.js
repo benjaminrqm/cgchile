@@ -27,6 +27,7 @@ const io = new IntersectionObserver(entries => {
 document.querySelectorAll('.reveal').forEach(el => io.observe(el));
 
 // Frase "Sobre mí": las palabras se iluminan según el scroll
+if (document.getElementById('statement')) {
 const statement = document.getElementById('statement');
 const words = statement.textContent.trim().split(/\s+/);
 statement.innerHTML = words.map(w => `<span class="w">${w}</span> `).join('');
@@ -46,6 +47,7 @@ if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
   window.addEventListener('scroll', lightWords, { passive: true });
   window.addEventListener('resize', lightWords);
   lightWords();
+}
 }
 
 // Logo animado del hero: "Creator Growth" se presiona hacia el centro,
@@ -98,4 +100,25 @@ if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
   // reproducir de nuevo al tocar el logo
   $('mark').addEventListener('click', () => { t0 = null; requestAnimationFrame(tick); });
   window.__markFrame = frame;   // para revisar fotogramas
+})();
+
+// Carrusel de clientes: avanza solo hacia el lado, se pausa al pasar el mouse o tocarlo
+(function () {
+  const track = document.getElementById('clientsTrack');
+  if (!track) return;
+  const step = () => track.querySelector('.client').getBoundingClientRect().width + 16;
+  const atEnd = () => track.scrollLeft + track.clientWidth >= track.scrollWidth - 4;
+  const go = dir => {
+    if (dir > 0 && atEnd()) track.scrollTo({ left: 0 });
+    else if (dir < 0 && track.scrollLeft <= 4) track.scrollTo({ left: track.scrollWidth });
+    else track.scrollBy({ left: dir * step() });
+  };
+  document.getElementById('clientsPrev').addEventListener('click', () => { go(-1); restart(); });
+  document.getElementById('clientsNext').addEventListener('click', () => { go(1); restart(); });
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  let timer = null, paused = false;
+  const restart = () => { clearInterval(timer); timer = setInterval(() => { if (!paused && !document.hidden) go(1); }, 4000); };
+  ['mouseenter', 'touchstart', 'focusin'].forEach(e => track.addEventListener(e, () => paused = true, { passive: true }));
+  ['mouseleave', 'touchend', 'focusout'].forEach(e => track.addEventListener(e, () => paused = false, { passive: true }));
+  restart();
 })();
