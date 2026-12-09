@@ -9,7 +9,7 @@
 <link rel="apple-touch-icon" href="../assets/brand/apple-touch-icon.png">
 <title>Calendario de contenidos</title>
 <link rel="stylesheet" href="../assets/cal.css">
-<link rel="stylesheet" href="../assets/pipeline.css?v=1">
+<link rel="stylesheet" href="../assets/pipeline.css?v=2">
 <style>
 :root{--text:#1d1d1f;--text2:#6e6e73;--line:#e5e5ea;--accent:#0071e3;--font:-apple-system,BlinkMacSystemFont,"SF Pro Text","Inter","Helvetica Neue",Arial,sans-serif}
 *{box-sizing:border-box} html,body{margin:0;height:100%}
@@ -165,7 +165,7 @@ button,input{font:inherit;color:inherit}
 <div class="modal" id="detail"><div class="sheet" id="detailBody"></div></div>
 
 <script src="../assets/cal.js"></script>
-<script src="../assets/pipeline.js?v=1"></script>
+<script src="../assets/pipeline.js?v=2"></script>
 <script>
 // Usuario = nombre de la marca. Se convierte al identificador del calendario (docs/c/<slug>.json).
 const ALIAS = { 'cso': 'clinica-sol-oriente', 'sol-oriente': 'clinica-sol-oriente', 'clinica-sol-oriente': 'clinica-sol-oriente', 'mp': 'medical-plaza', 'medical-plaza': 'medical-plaza' };
@@ -173,7 +173,7 @@ const toSlug = s => { const k = String(s).normalize('NFD').replace(/[\u0300-\u03
 // Sección Comercial (pipeline). La URL es la aplicación web de Apps Script de la planilla del cliente;
 // la clave comercial la valida ese script, nunca está en este repositorio.
 const COMERCIAL = {
-  'clinica-sol-oriente': { url: '' }
+  'clinica-sol-oriente': { url: 'https://script.google.com/macros/s/AKfycbyt_WWS4XnBffJGbb9RlDVoi48BnzqUvEsg0dZjRf_U7Y6vqR5RjAazI2jVpC3ZJMAZ/exec' }
 };
 const comCfg = () => { const c = COMERCIAL[slug]; if (!c) return null;
   const local = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && new URLSearchParams(location.search).get('mock');
