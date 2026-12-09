@@ -1,98 +1,316 @@
 /**
  * Pipeline comercial → Google Sheets (portal cliente de cgchile.com, sección Comercial)
  *
+ * El portal y la planilla son DOS FORMAS DE EDITAR LOS MISMOS DATOS:
+ * el portal lee y escribe directamente en las hojas del Excel "Pipeline Comercial"
+ * (Pipeline, Bitacora, RACI y Parametros). Lo que se cambia en uno se ve en el otro.
+ *
  * Instalación (una vez, desde la cuenta Google dueña de la planilla):
- *  1. Crea una planilla nueva (sheets.new) llamada "Pipeline Comercial <cliente>".
- *  2. Extensiones → Apps Script. Borra lo que aparezca, pega este código y guarda.
+ *  1. Sube el Excel del pipeline a Drive y guárdalo como Hoja de cálculo de Google.
+ *  2. Extensiones → Apps Script. Borra lo que aparezca, pega este código, cambia CLAVE y guarda.
  *  3. Implementar → Nueva implementación → tipo "Aplicación web".
  *     Ejecutar como: Yo · Quién tiene acceso: Cualquier usuario.
  *  4. Copia la URL que termina en /exec y agrégala al portal (COMERCIAL en docs/cliente/index.html).
+ *  5. Comparte la planilla (botón Compartir) como Editor con quienes prefieran trabajar en ella.
  *
  * Seguridad: la URL es pública, pero cada llamada exige la CLAVE comercial.
  * La CLAVE vive solo aquí (en tu Google), nunca en el repositorio público.
- * Para cambiarla: edita CLAVE, guarda y "Gestionar implementaciones → Editar → Nueva versión".
+ * Para cambiarla: edita CLAVE, guarda y "Administrar implementaciones → Editar → Nueva versión".
+ *
+ * Reglas para no romper el vínculo:
+ *  - El N° de una oportunidad es su fila en la hoja Pipeline (fórmula). No ordenes ni borres filas
+ *    de Pipeline: para sacar una oportunidad usa la etapa Perdido/Desestimado o elimínala desde el portal.
+ *  - Las columnas grises son fórmulas: no escribir en ellas.
  */
 const CLAVE = '__CLAVE__';
-const SEED = [];   // oportunidades iniciales: se cargan solo la primera vez que se crea la hoja
 
-const OPS_SHEET = 'Oportunidades', LOG_SHEET = 'Bitacora', CFG_SHEET = 'Config';
-const OP_FIELDS = [
-  ['n', 'N°'], ['fecha', 'Fecha creación'], ['op', 'Oportunidad'], ['unidad', 'Unidad de negocio'],
-  ['tipo', 'Tipo de cliente'], ['sector', 'Sector'], ['cliente', 'Cliente / institución'],
-  ['contacto', 'Contacto clave'], ['datos', 'Teléfono / correo'], ['resp', 'Responsable (R)'],
-  ['aprob', 'Aprobador (A)'], ['cons', 'Consultados (C)'], ['info', 'Informados (I)'], ['etapa', 'Etapa'],
-  ['paj', 'Prob. ajustada'], ['prob', 'Prob. usada'], ['mmes', 'Monto mensual ($)'], ['dur', 'Duración (meses)'],
-  ['total', 'Monto total ($)'], ['mg', 'Margen (%)'], ['pond', 'Ponderado ($)'], ['seg', 'Segmento'],
-  ['inv', 'Inversión ($)'], ['cierre', 'Fecha estimada cierre'], ['fact', 'Inicio facturación'],
-  ['comp', 'Competencia'], ['accion', 'Próxima acción'], ['faccion', 'Fecha próxima acción'],
-  ['motivo', 'Motivo pérdida'], ['coment', 'Comentarios'], ['creado', 'Creado'],
-  ['updatedAt', 'Actualizado'], ['updatedBy', 'Actualizado por']
-];
-const LOG_FIELDS = [
-  ['id', 'ID'], ['fecha', 'Fecha'], ['n', 'N° oportunidad'], ['quien', 'Registrado por'],
-  ['que', 'Qué pasó'], ['prox', 'Próximo paso'], ['fprox', 'Fecha próximo paso'], ['creado', 'Registrado el']
-];
+const PIPE = 'Pipeline', BIT = 'Bitacora', RACI = 'RACI', PAR = 'Parametros';
 
+// Encabezados del Excel → campos del portal (se buscan por texto: agregar columnas no rompe nada).
+const PIPE_COLS = {
+  'N°': 'n', 'Fecha creación': 'fecha', 'Oportunidad': 'op', 'Unidad de negocio': 'unidad', 'Tipo de cliente': 'tipo',
+  'Sector': 'sector', 'Cliente / institución': 'cliente', 'Contacto clave (nombre y cargo)': 'contacto',
+  'Teléfono / correo': 'datos', 'Responsable (R)': 'resp', 'Aprobador (A)': 'aprob', 'Etapa': 'etapa', 'Estado': 'estado',
+  'Prob. según etapa': 'pet', 'Prob. ajustada (opcional)': 'paj', 'Prob. usada': 'prob',
+  'Monto mensual estimado ($)': 'mmes', 'Duración (meses)': 'dur', 'Monto total ($)': 'total', 'Margen directo (%)': 'mg',
+  'Margen total ($)': 'mgp', 'Pipeline ponderado ($)': 'pond', 'Segmento': 'seg', 'Inversión requerida ($)': 'inv',
+  'Fecha estimada de cierre': 'cierre', 'Inicio facturación': 'fact', 'Competencia': 'comp', 'Próxima acción': 'accion',
+  'Fecha próxima acción': 'faccion', 'Última actualización': 'ult', 'Días sin movimiento': 'dias', 'Alerta': 'alerta',
+  'Motivo pérdida / desestimación': 'motivo', 'Comentarios': 'coment',
+  'Actualizado (sistema)': 'updatedAt', 'Actualizado por (sistema)': 'updatedBy', 'Creado (sistema)': 'creado'
+};
+const META = ['Actualizado (sistema)', 'Actualizado por (sistema)', 'Creado (sistema)'];
+// Campos que escribe el portal (lo demás son fórmulas del Excel y no se tocan).
+const PIPE_INPUT = ['fecha', 'op', 'unidad', 'tipo', 'cliente', 'contacto', 'datos', 'resp', 'aprob', 'etapa', 'paj',
+  'mmes', 'dur', 'mg', 'inv', 'cierre', 'fact', 'comp', 'accion', 'faccion', 'motivo', 'coment', 'updatedAt', 'updatedBy', 'creado'];
+const DATES = { fecha: 1, cierre: 1, fact: 1, faccion: 1, fprox: 1 };
+const NUMS = { paj: 1, mmes: 1, dur: 1, mg: 1, inv: 1 };
+
+const BIT_COLS = { 'Fecha': 'fecha', 'N° oportunidad': 'n', 'Registrado por': 'quien', 'Qué pasó': 'que',
+  'Próximo paso': 'prox', 'Fecha próximo paso': 'fprox', 'Registrado el (sistema)': 'creado' };
+const RACI_COLS = { 'N° oportunidad': 'n', 'Persona': 'persona', 'Rol (R/A/C/I)': 'rol', 'Notas': 'notas' };
+
+/* ------------------------------------------------------------------ utilidades */
+const ss_ = function () { return SpreadsheetApp.getActiveSpreadsheet(); };
+const tz_ = function () { return ss_().getSpreadsheetTimeZone(); };
 function out_(obj) {
   return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
 }
-
-// Texto siempre como texto (evita que Sheets convierta fechas o ejecute fórmulas); números como números.
-function cell_(v) {
-  if (v === null || v === undefined || v === '') return '';
-  if (typeof v === 'number') return isFinite(v) ? v : '';
-  if (typeof v === 'boolean') return v ? 'Sí' : '';
-  return "'" + String(v).slice(0, 5000);
-}
-function val_(v) {
-  if (v instanceof Date) return Utilities.formatDate(v, Session.getScriptTimeZone(), 'yyyy-MM-dd');
-  return v;
-}
-
-function sheet_(name, fields, seed) {
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
-  let sh = ss.getSheetByName(name);
-  if (!sh) {
-    sh = ss.insertSheet(name);
-    sh.appendRow(fields.map(function (f) { return f[1]; }));
-    sh.setFrozenRows(1);
-    sh.getRange(1, 1, 1, fields.length).setFontWeight('bold');
-    (seed || []).forEach(function (o, i) {
-      o.n = i + 1;
-      o.creado = o.updatedAt = new Date().toISOString();
-      o.updatedBy = 'Carga inicial';
-      sh.appendRow(fields.map(function (f) { return cell_(o[f[0]]); }));
-    });
-  }
+function sheet_(name) {
+  const sh = ss_().getSheetByName(name);
+  if (!sh) throw new Error('falta la hoja ' + name);
   return sh;
 }
-const opsSheet_ = function () { return sheet_(OPS_SHEET, OP_FIELDS, SEED); };
-const logSheet_ = function () { return sheet_(LOG_SHEET, LOG_FIELDS); };
-
-function rows_(sh, fields) {
-  const v = sh.getDataRange().getValues().slice(1);
-  return v.map(function (r, i) {
-    const o = { _row: i + 2 };
-    fields.forEach(function (f, j) { const x = val_(r[j]); if (x !== '' && x !== null) o[f[0]] = x; });
-    return o;
-  }).filter(function (o) { return o.n !== undefined && o.n !== ''; });
+// Texto como texto: el apóstrofo solo cuando Sheets podría leerlo como fórmula, número o fecha
+// (con apóstrofo las listas desplegables rechazan el valor).
+const txt_ = function (v, max) {
+  const s = String(v).slice(0, max || 5000);
+  return /^[=+\-@]/.test(s) || /^[\d\s.,:\/%$-]+$/.test(s) ? "'" + s : s;
+};
+function toCell_(k, v) {
+  if (v === null || v === undefined || v === '') return '';
+  if (DATES[k]) {
+    const s = String(v).slice(0, 10);
+    return /^\d{4}-\d{2}-\d{2}$/.test(s) ? Utilities.parseDate(s, tz_(), 'yyyy-MM-dd') : '';
+  }
+  if (NUMS[k]) { const n = Number(v); return isFinite(n) ? n : ''; }
+  if (k === 'updatedAt' || k === 'creado') return "'" + String(v);   // marcas de tiempo: siempre texto
+  return txt_(v);
 }
-const clean_ = function (o) { const c = {}; Object.keys(o).forEach(function (k) { if (k !== '_row') c[k] = o[k]; }); return c; };
+function fromCell_(v) {
+  if (v instanceof Date) return Utilities.formatDate(v, tz_(), 'yyyy-MM-dd');
+  if (typeof v === 'string') return v.trim();
+  return v;
+}
+const clean_ = function (o) { const c = {}; Object.keys(o).forEach(function (k) { if (k.charAt(0) !== '_') c[k] = o[k]; }); return c; };
+function hash_(s) {
+  let h = 5381; s = String(s || '');
+  for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0;
+  return (h >>> 0).toString(36);
+}
 
+// Ubica la fila de encabezados (busca el texto clave en las primeras 15 filas) y arma el mapa de columnas.
+function layout_(sh, cols, needle) {
+  const top = sh.getRange(1, 1, Math.min(15, sh.getMaxRows()), sh.getMaxColumns()).getValues();
+  for (let r = 0; r < top.length; r++) {
+    if (top[r].map(function (x) { return String(x).trim(); }).indexOf(needle) < 0) continue;
+    const map = {};
+    top[r].forEach(function (h, c) { const k = cols[String(h).trim()]; if (k && !map[k]) map[k] = c + 1; });
+    return { hr: r + 1, first: r + 2, map: map, width: sh.getLastColumn() };
+  }
+  throw new Error('no encuentro los encabezados de la hoja ' + sh.getName());
+}
+// Agrega columnas de control (ocultas) al final de una hoja, una sola vez.
+function ensureMeta_(sh, L, names, needle, cols) {
+  if (names.every(function (h) { return L.map[cols[h]]; })) return L;
+  const c0 = sh.getLastColumn() + 1;
+  if (sh.getMaxColumns() < c0 + names.length - 1) sh.insertColumnsAfter(sh.getMaxColumns(), c0 + names.length - 1 - sh.getMaxColumns());
+  sh.getRange(L.hr, c0, 1, names.length).setValues([names]).setFontWeight('bold').setFontColor('#999999');
+  sh.hideColumns(c0, names.length);
+  return layout_(sh, cols, needle);
+}
+
+function readTable_(sh, L, keyCol) {
+  const last = sh.getLastRow();
+  if (last < L.first) return [];
+  const vals = sh.getRange(L.first, 1, last - L.first + 1, L.width).getValues();
+  const out = [];
+  vals.forEach(function (row, i) {
+    const o = { _row: L.first + i };
+    Object.keys(L.map).forEach(function (k) {
+      const x = fromCell_(row[L.map[k] - 1]);
+      if (x !== '' && x !== null) o[k] = x;
+    });
+    if (o[keyCol] !== undefined) out.push(o);
+  });
+  return out;
+}
+// Primera fila con esas columnas vacías, desde el inicio de la tabla.
+function freeRow_(sh, L, keys) {
+  const last = Math.max(sh.getLastRow(), L.first);
+  const vals = sh.getRange(L.first, 1, last - L.first + 1, L.width).getValues();
+  for (let i = 0; i < vals.length; i++) {
+    if (keys.every(function (k) { return !L.map[k] || vals[i][L.map[k] - 1] === ''; })) return L.first + i;
+  }
+  return last + 1;
+}
+// Si la fila no tiene las fórmulas del Excel (más allá de las filas preparadas), las copia de la de arriba.
+function ensureFormulas_(sh, row, width, probeCol) {
+  if (row <= 1 || sh.getRange(row, probeCol).getFormula()) return;
+  const src = sh.getRange(row - 1, 1, 1, width), dst = sh.getRange(row, 1, 1, width);
+  [SpreadsheetApp.CopyPasteType.PASTE_FORMULA, SpreadsheetApp.CopyPasteType.PASTE_FORMAT, SpreadsheetApp.CopyPasteType.PASTE_DATA_VALIDATION]
+    .forEach(function (t) { src.copyTo(dst, t, false); });
+}
+
+// Las columnas de personas pasan de "rechazar" a "advertir": quien no está en la lista igual puede registrar.
+function relax_(sh, L, key) {
+  const c = L.map[key];
+  if (!c) return;
+  const rg = sh.getRange(L.first, c, Math.max(1, sh.getMaxRows() - L.first + 1), 1), rule = rg.getCell(1, 1).getDataValidation();
+  if (rule && !rule.getAllowInvalid()) rg.setDataValidation(rule.copy().setAllowInvalid(true).build());
+}
+function setup_() {
+  const props = PropertiesService.getScriptProperties();
+  if (props.getProperty('setup') === '2') return;
+  const P = pipe_(), B = bit_(), R = ss_().getSheetByName(RACI);
+  relax_(P.sh, P.L, 'resp'); relax_(P.sh, P.L, 'aprob'); relax_(B.sh, B.L, 'quien');
+  if (R) relax_(R, layout_(R, RACI_COLS, 'Persona'), 'persona');
+  props.setProperty('setup', '2');
+}
+
+/* ------------------------------------------------------------------ oportunidades (hoja Pipeline) */
+function pipe_() {
+  const sh = sheet_(PIPE);
+  return { sh: sh, L: ensureMeta_(sh, layout_(sh, PIPE_COLS, 'Oportunidad'), META, 'Oportunidad', PIPE_COLS) };
+}
+function readOps_() {
+  const P = pipe_();
+  const ops = readTable_(P.sh, P.L, 'op').filter(function (o) { return o.n !== undefined && o.n !== ''; });
+  const raci = readRaci_();
+  ops.forEach(function (o) {
+    const mine = raci.filter(function (x) { return Number(x.n) === Number(o.n); });
+    ['C', 'I'].forEach(function (rol) {
+      const s = mine.filter(function (x) { return String(x.rol).toUpperCase() === rol; }).map(function (x) { return x.persona; }).join(', ');
+      if (s) o[rol === 'C' ? 'cons' : 'info'] = s;
+    });
+  });
+  return { P: P, ops: ops };
+}
+// Escribe la fila completa de una vez: celdas de ingreso con el dato nuevo, fórmulas intactas.
+function writeOpRow_(P, row, o) {
+  const sh = P.sh, L = P.L;
+  ensureFormulas_(sh, row, L.width, L.map.n);
+  const rg = sh.getRange(row, 1, 1, L.width);
+  const vals = rg.getValues()[0], fx = rg.getFormulas()[0];
+  const byCol = {};
+  PIPE_INPUT.forEach(function (k) { if (L.map[k]) byCol[L.map[k] - 1] = k; });
+  const next = vals.map(function (v, i) {
+    if (fx[i]) return fx[i];
+    if (byCol[i] !== undefined) return toCell_(byCol[i], o[byCol[i]]);
+    return typeof v === 'string' && v !== '' ? txt_(v) : v;   // columnas propias del Excel que el portal no usa
+  });
+  rg.setValues([next]);
+}
+
+/* ------------------------------------------------------------------ RACI (Consultados / Informados) */
+function readRaci_(sh, L) {
+  sh = sh || ss_().getSheetByName(RACI);
+  if (!sh) return [];
+  L = L || layout_(sh, RACI_COLS, 'Persona');
+  return readTable_(sh, L, 'persona').filter(function (x) { return x.n !== undefined && x.rol; });
+}
+function saveRaci_(n, cons, info) {
+  const sh = ss_().getSheetByName(RACI);
+  if (!sh) return;
+  const L = layout_(sh, RACI_COLS, 'Persona'), all = readRaci_(sh, L);
+  [['C', cons], ['I', info]].forEach(function (pair) {
+    const want = String(pair[1] || '').split(',').map(function (s) { return s.trim(); }).filter(String);
+    const have = all.filter(function (x) { return Number(x.n) === Number(n) && String(x.rol).toUpperCase() === pair[0]; });
+    have.forEach(function (x) {
+      if (want.indexOf(x.persona) < 0) ['n', 'persona', 'rol', 'notas'].forEach(function (k) { if (L.map[k]) sh.getRange(x._row, L.map[k]).clearContent(); });
+    });
+    want.forEach(function (p) {
+      if (have.some(function (x) { return x.persona === p; })) return;
+      const row = freeRow_(sh, L, ['n', 'persona', 'rol']);
+      ensureFormulas_(sh, row, L.width, 2);
+      sh.getRange(row, L.map.n).setValue(Number(n));
+      sh.getRange(row, L.map.persona).setValue(txt_(p, 200));
+      sh.getRange(row, L.map.rol).setValue(pair[0]);
+    });
+  });
+}
+
+/* ------------------------------------------------------------------ bitácora (hoja Bitacora) */
+function bit_() {
+  const sh = sheet_(BIT);
+  return { sh: sh, L: ensureMeta_(sh, layout_(sh, BIT_COLS, 'Qué pasó'), ['Registrado el (sistema)'], 'Qué pasó', BIT_COLS) };
+}
+const logId_ = function (row, x) { return row + '-' + hash_(x.n + '|' + String(x.que).trim()); };
+function readLog_(B) {
+  B = B || bit_();
+  return readTable_(B.sh, B.L, 'que').filter(function (x) { return x.n !== undefined && x.n !== ''; })
+    .map(function (x) { x.id = logId_(x._row, x); return x; });
+}
+function clearRow_(sh, row, L) {
+  Object.keys(L.map).forEach(function (k) { const c = sh.getRange(row, L.map[k]); if (!c.getFormula()) c.clearContent(); });
+}
+
+/* ------------------------------------------------------------------ parámetros (pestaña Ajustes del portal) */
+function block_(name, a1, width) {
+  const sh = sheet_(PAR);
+  let r = null;
+  try { r = ss_().getRangeByName(name); } catch (e) { r = null; }
+  r = r || sh.getRange(a1);
+  return sh.getRange(r.getRow(), r.getColumn(), r.getNumRows(), width);
+}
+function reglasRows_() {
+  const sh = sheet_(PAR), a = sh.getRange(1, 1, Math.min(60, sh.getMaxRows()), 1).getValues();
+  const find = function (t) { for (let i = 0; i < a.length; i++) if (String(a[i][0]).indexOf(t) === 0) return i + 1; return 0; };
+  return { aM: find('Segmento A: monto'), aG: find('Segmento A: margen'), bM: find('Segmento B: monto'), bG: find('Segmento B: margen'), fria: find('Días sin movimiento') };
+}
 function config_() {
-  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(CFG_SHEET);
-  if (!sh) return null;
-  try { return JSON.parse(sh.getRange(1, 1).getValue()); } catch (e) { return null; }
+  const sh = sheet_(PAR), full = function (r) { return String(r[0]).trim() !== ''; };
+  const et = block_('lst_etapas', 'A6:A13', 4).getValues().filter(full);
+  const un = block_('lst_unidades', 'F6:F19', 2).getValues().filter(full);
+  const ti = block_('lst_tipos', 'J6:J17', 2).getValues().filter(full);
+  const eq = block_('lst_resp', 'N6:N20', 1).getValues().filter(full).map(function (r) { return String(r[0]).trim(); });
+  const mo = block_('lst_motivos', 'P6:P14', 1).getValues().filter(full).map(function (r) { return String(r[0]).trim(); });
+  const rr = reglasRows_(), reg = {};
+  Object.keys(rr).forEach(function (k) { if (rr[k]) reg[k] = Number(sh.getRange(rr[k], 2).getValue()) || 0; });
+  const sectores = ['Privado', 'Público', 'Derivadores', 'Interno'];
+  ti.forEach(function (r) { const s = String(r[1]).trim(); if (s && sectores.indexOf(s) < 0) sectores.push(s); });
+  return {
+    etapas: et.map(function (r) { return { n: String(r[0]).trim(), p: Number(r[1]) || 0, activa: String(r[2]).trim() === 'Activa', d: String(r[3] || '') }; }),
+    unidades: un.map(function (r) { return { n: String(r[0]).trim(), meta: r[1] === '' ? null : Number(r[1]) }; }),
+    tipos: ti.map(function (r) { return { n: String(r[0]).trim(), s: String(r[1] || '').trim() }; }),
+    sectores: sectores, equipo: eq, motivos: mo,
+    reglas: { aM: reg.aM || 0, aG: reg.aG || 0, bM: reg.bM || 0, bG: reg.bG || 0, fria: reg.fria || 30 }
+  };
+}
+function saveConfig_(c) {
+  const sh = sheet_(PAR);
+  const eqR = block_('lst_resp', 'N6:N20', 1), max = eqR.getNumRows(), eq = (c.equipo || []).slice(0, max);
+  eqR.setValues(Array.from({ length: max }, function (_, i) { return [eq[i] ? txt_(eq[i], 80) : '']; }));
+  const unR = block_('lst_unidades', 'F6:F19', 2);
+  unR.getValues().forEach(function (r, i) {
+    const u = (c.unidades || []).filter(function (x) { return x.n === String(r[0]).trim(); })[0];
+    if (u) sh.getRange(unR.getRow() + i, unR.getColumn() + 1).setValue(u.meta == null || u.meta === '' ? '' : Number(u.meta));
+  });
+  const etR = block_('lst_etapas', 'A6:A13', 3);
+  etR.getValues().forEach(function (r, i) {
+    const e = (c.etapas || []).filter(function (x) { return x.n === String(r[0]).trim(); })[0];
+    if (e && String(r[2]).trim() === 'Activa') sh.getRange(etR.getRow() + i, etR.getColumn() + 1).setValue(Number(e.p) || 0);
+  });
+  const rr = reglasRows_();
+  Object.keys(rr).forEach(function (k) { if (rr[k] && c.reglas && c.reglas[k] != null) sh.getRange(rr[k], 2).setValue(Number(c.reglas[k]) || 0); });
+  return (c.equipo || []).length > max ? max : 0;
 }
 
+/* ------------------------------------------------------------------ ediciones hechas a mano en la planilla */
+// Disparador simple: marca la fila de Pipeline como modificada cuando alguien la edita en la planilla,
+// así el portal avisa si dos personas cambian la misma oportunidad al mismo tiempo.
+function onEdit(e) {
+  try {
+    const sh = e.range.getSheet();
+    if (sh.getName() !== PIPE) return;
+    const L = layout_(sh, PIPE_COLS, 'Oportunidad');
+    if (!L.map.updatedAt || e.range.getRow() < L.first) return;
+    if (e.range.getColumn() >= L.map.updatedAt) return;
+    const n = e.range.getNumRows(), now = new Date().toISOString();
+    sh.getRange(e.range.getRow(), L.map.updatedAt, n, 1).setValues(Array.from({ length: n }, function () { return ["'" + now]; }));
+    if (L.map.updatedBy) sh.getRange(e.range.getRow(), L.map.updatedBy, n, 1).setValues(Array.from({ length: n }, function () { return ["'Planilla"]; }));
+  } catch (err) { /* nunca interrumpir la edición */ }
+}
+
+/* ------------------------------------------------------------------ web app */
 function withLock_(fn) {
   const lock = LockService.getScriptLock();
-  lock.waitLock(15000);
-  try { return fn(); } finally { lock.releaseLock(); }
+  lock.waitLock(20000);
+  try { return fn(); } finally { SpreadsheetApp.flush(); lock.releaseLock(); }
 }
 
 function doGet() {
-  return out_({ ok: true, service: 'pipeline' });
+  return out_({ ok: true, service: 'pipeline', version: 2 });
 }
 
 function doPost(e) {
@@ -101,58 +319,74 @@ function doPost(e) {
   if (!d || d.clave !== CLAVE) { Utilities.sleep(800); return out_({ ok: false, error: 'clave' }); }
   const who = String(d.who || '').slice(0, 80);
   try {
+    setup_();
     switch (d.action) {
       case 'load':
-        return out_({ ok: true, ops: rows_(opsSheet_(), OP_FIELDS).map(clean_), log: rows_(logSheet_(), LOG_FIELDS).map(clean_), config: config_() });
+        return out_({ ok: true, ops: readOps_().ops.map(clean_), log: readLog_().map(clean_), config: config_(), sheetUrl: ss_().getUrl() });
 
       case 'saveOp': return withLock_(function () {
-        const sh = opsSheet_(), all = rows_(sh, OP_FIELDS), o = d.op || {};
+        const R = readOps_(), o = d.op || {};
         if (!String(o.op || '').trim()) return out_({ ok: false, error: 'empty' });
         const now = new Date().toISOString();
-        let cur = null;
-        if (o.n) cur = all.filter(function (x) { return Number(x.n) === Number(o.n); })[0] || null;
-        if (o.n && !cur) return out_({ ok: false, error: 'gone' });
-        if (cur && d.base && String(cur.updatedAt || '') !== String(d.base)) return out_({ ok: false, error: 'conflict', op: clean_(cur) });
-        if (!cur) {
-          o.n = all.reduce(function (m, x) { return Math.max(m, Number(x.n) || 0); }, 0) + 1;
+        let cur = null, row;
+        if (o.n) {
+          cur = R.ops.filter(function (x) { return Number(x.n) === Number(o.n); })[0] || null;
+          if (!cur) return out_({ ok: false, error: 'gone' });
+          if (String(cur.updatedAt || '') !== String(d.base || '')) return out_({ ok: false, error: 'conflict', op: clean_(cur) });
+          row = cur._row; o.creado = cur.creado || '';
+        } else {
+          row = R.ops.reduce(function (m, x) { return Math.max(m, x._row); }, R.P.L.first - 1) + 1;
           o.creado = now;
-        } else o.creado = cur.creado;
+        }
         o.updatedAt = now; o.updatedBy = who;
-        const row = OP_FIELDS.map(function (f) { return cell_(o[f[0]]); });
-        if (cur) sh.getRange(cur._row, 1, 1, row.length).setValues([row]); else sh.appendRow(row);
-        return out_({ ok: true, op: o });
+        writeOpRow_(R.P, row, o);
+        if (String(cur ? cur.cons || '' : '') !== String(o.cons || '') || String(cur ? cur.info || '' : '') !== String(o.info || '')) {
+          SpreadsheetApp.flush();
+          saveRaci_(R.P.sh.getRange(row, R.P.L.map.n).getValue(), o.cons, o.info);
+        }
+        SpreadsheetApp.flush();
+        const fresh = readOps_().ops.filter(function (x) { return x._row === row; })[0];
+        return fresh ? out_({ ok: true, op: clean_(fresh) }) : out_({ ok: false, error: 'server' });
       });
 
       case 'deleteOp': return withLock_(function () {
-        const sh = opsSheet_(), cur = rows_(sh, OP_FIELDS).filter(function (x) { return Number(x.n) === Number(d.n); })[0];
-        if (cur) sh.deleteRow(cur._row);
+        const R = readOps_(), cur = R.ops.filter(function (x) { return Number(x.n) === Number(d.n); })[0];
+        if (!cur) return out_({ ok: true });
+        const B = bit_();
+        readLog_(B).filter(function (x) { return Number(x.n) === Number(d.n); }).forEach(function (x) { clearRow_(B.sh, x._row, B.L); });
+        saveRaci_(d.n, '', '');
+        writeOpRow_(R.P, cur._row, {});   // vacía las celdas de ingreso; las fórmulas quedan
         return out_({ ok: true });
       });
 
       case 'addLog': return withLock_(function () {
-        const sh = logSheet_(), x = d.entry || {};
+        const B = bit_(), x = d.entry || {};
         if (!x.n || !String(x.que || '').trim()) return out_({ ok: false, error: 'empty' });
-        x.id = Utilities.getUuid(); x.creado = new Date().toISOString(); x.quien = x.quien || who;
-        sh.appendRow(LOG_FIELDS.map(function (f) { return cell_(x[f[0]]); }));
+        x.quien = String(x.quien || who); x.que = String(x.que).trim(); x.creado = new Date().toISOString();
+        const row = freeRow_(B.sh, B.L, ['fecha', 'n', 'que']);
+        ensureFormulas_(B.sh, row, B.L.width, 3);
+        const put = { fecha: toCell_('fecha', x.fecha), n: Number(x.n), quien: txt_(x.quien, 80), que: txt_(x.que, 2000),
+          prox: x.prox ? txt_(x.prox, 500) : '', fprox: toCell_('fprox', x.fprox), creado: toCell_('creado', x.creado) };
+        Object.keys(put).forEach(function (k) { if (B.L.map[k]) B.sh.getRange(row, B.L.map[k]).setValue(put[k]); });
+        x.id = logId_(row, x);
         return out_({ ok: true, entry: x });
       });
 
       case 'deleteLog': return withLock_(function () {
-        const sh = logSheet_(), cur = rows_(sh, LOG_FIELDS).filter(function (x) { return x.id === d.id; })[0];
-        if (cur) sh.deleteRow(cur._row);
+        const B = bit_(), cur = readLog_(B).filter(function (x) { return x.id === d.id; })[0];
+        if (!cur) return out_({ ok: false, error: 'gone' });
+        clearRow_(B.sh, cur._row, B.L);
         return out_({ ok: true });
       });
 
       case 'saveConfig': return withLock_(function () {
-        const ss = SpreadsheetApp.getActiveSpreadsheet();
-        const sh = ss.getSheetByName(CFG_SHEET) || ss.insertSheet(CFG_SHEET);
-        sh.getRange(1, 1).setValue("'" + JSON.stringify(d.config || {}));
-        sh.getRange(2, 1).setValue('Configuración del portal (no editar a mano). Última edición: ' + who + ' · ' + new Date().toISOString());
-        return out_({ ok: true });
+        const cut = saveConfig_(d.config || {});
+        SpreadsheetApp.flush();
+        return out_({ ok: true, config: config_(), cut: cut });
       });
     }
     return out_({ ok: false, error: 'action' });
   } catch (err) {
-    return out_({ ok: false, error: 'server' });
+    return out_({ ok: false, error: 'server', detail: String(err && err.message || err).slice(0, 200) });
   }
 }

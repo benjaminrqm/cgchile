@@ -159,7 +159,9 @@
     function take(j) {
       S.ops = j.ops || []; S.log = j.log || [];
       S.cfg = Object.assign({}, DEFAULT_CONFIG, j.config || {});
+      S.sheetUrl = j.sheetUrl || '';
       S.loadedAt = new Date();
+      const b = root.querySelector('#plSheetBtn'); if (b) { b.href = S.sheetUrl; b.hidden = !S.sheetUrl; }
     }
     async function reload(quiet) {
       try { const j = await call('load'); if (j.ok) { take(j); render(); if (!quiet) toast('Datos actualizados'); } }
@@ -178,10 +180,10 @@
           <div class="seg" id="plTabs">
             <button data-tab="resumen">Resumen</button><button data-tab="ops">Oportunidades</button><button data-tab="log">Bitácora</button><button data-tab="ajustes">Ajustes</button>
           </div>
-          <div class="pl-actions"><button class="pl-ghost" id="plReload" title="Traer los últimos cambios del equipo">Actualizar</button><button class="btn sm" id="plNew">+ Nueva oportunidad</button></div>
+          <div class="pl-actions"><a class="pl-ghost pl-sheetbtn" id="plSheetBtn" target="_blank" rel="noopener" ${S.sheetUrl ? '' : 'hidden'} href="${esc(S.sheetUrl || '#')}" title="Abrir la misma información en la planilla de Google (Excel en la web)">Abrir en planilla ↗</a><button class="pl-ghost" id="plReload" title="Traer los últimos cambios del equipo">Actualizar</button><button class="btn sm" id="plNew">+ Nueva oportunidad</button></div>
         </div>
         <div class="pl-main" id="plMain"></div>
-        <div class="foot">Pipeline comercial 2027 · los cambios quedan guardados para todo el equipo · <span id="plWho"></span></div>
+        <div class="foot">Pipeline comercial 2027 · portal y planilla muestran los mismos datos: trabaja donde te acomode · <span id="plWho"></span></div>
       </div>
       <div class="modal" id="plModal"><div class="sheet pl-sheet" id="plSheet"></div></div>`;
       root.querySelector('#plMkt').onclick = () => opts.onMarketing();
@@ -327,7 +329,8 @@
     function ajustes() {
       const c = S.cfg;
       return `<form class="pl-aj" id="plAj">
-        <p class="muted">Estos parámetros aplican a todo el equipo. Guarda al final.</p>
+        <p class="muted">Estos parámetros aplican a todo el equipo y se guardan en la hoja Parametros de la planilla. Guarda al final.</p>
+        <p class="muted">Para agregar o renombrar unidades, tipos de cliente, etapas o motivos, edítalos directamente en la hoja Parametros${S.sheetUrl ? ` (<a href="${esc(S.sheetUrl)}" target="_blank" rel="noopener">abrir planilla</a>)` : ''}.</p>
         <h4>Equipo comercial</h4>
         <p class="muted">Un nombre por línea. Aparecen como opciones de responsable, aprobador y en el resumen.</p>
         <textarea name="equipo" rows="5" placeholder="Nombre Apellido">${esc(c.equipo.join('\n'))}</textarea>
@@ -375,7 +378,11 @@
         c.etapas.forEach((x, i) => { if (x.activa) x.p = Math.min(100, Math.max(0, num(el['p' + i].value) ?? x.p * 100)) / 100; });
         c.reglas = { aM: num(el.aM.value) ?? 0, aG: (num(el.aG.value) ?? 0) / 100, bM: num(el.bM.value) ?? 0, bG: (num(el.bG.value) ?? 0) / 100, fria: num(el.fria.value) ?? 30 };
         const btn = aj.querySelector('.btn'); btn.disabled = true; btn.textContent = 'Guardando…';
-        try { const j = await call('saveConfig', { config: c }); if (!j.ok) throw 0; S.cfg = c; toast('Ajustes guardados'); render(); }
+        try {
+          const j = await call('saveConfig', { config: c }); if (!j.ok) throw 0;
+          S.cfg = Object.assign({}, DEFAULT_CONFIG, j.config || c); render();
+          toast(j.cut ? `Ajustes guardados (la planilla admite ${j.cut} personas en el equipo)` : 'Ajustes guardados', !!j.cut);
+        }
         catch { toast('No se pudo guardar', true); btn.disabled = false; btn.textContent = 'Guardar ajustes'; }
       };
     }
@@ -479,7 +486,7 @@
         const btn = f.querySelector('button[type=submit]'); btn.disabled = true; btn.textContent = 'Guardando…'; err.textContent = '';
         try {
           const j = await call('saveOp', { op: v, base: o0?.updatedAt || '' });
-          if (!j.ok && j.error === 'conflict') { err.innerHTML = `${esc(j.op.updatedBy || 'Otra persona')} modificó esta oportunidad mientras la editabas. Tus cambios no se guardaron; <a href="#" id="plRe">ver la versión actual</a>.`;
+          if (!j.ok && j.error === 'conflict') { err.innerHTML = `${j.op.updatedBy === 'Planilla' ? 'Alguien la editó en la planilla' : esc(j.op.updatedBy || 'Otra persona') + ' la modificó'} mientras la editabas. Tus cambios no se guardaron; <a href="#" id="plRe">ver la versión actual</a>.`;
             const i = S.ops.findIndex(x => Number(x.n) === Number(j.op.n)); if (i >= 0) S.ops[i] = j.op;
             sh.querySelector('#plRe').onclick = ev => { ev.preventDefault(); edit(j.op); render(); }; btn.disabled = false; btn.textContent = 'Guardar cambios'; return; }
           if (!j.ok) throw new Error(j.error);
@@ -497,7 +504,7 @@
       };
       const del = sh.querySelector('#plDel');
       if (del) del.onclick = async () => {
-        if (!confirm(`¿Eliminar "${o.op}"? Se borra para todo el equipo. Si se perdió, mejor cambia la etapa a Perdido o Desestimado.`)) return;
+        if (!confirm(`¿Eliminar "${o.op}"? Se borra para todo el equipo (también de la planilla, con su bitácora). Si se perdió, mejor cambia la etapa a Perdido o Desestimado.`)) return;
         try { const j = await call('deleteOp', { n: o.n }); if (!j.ok) throw 0; S.ops = S.ops.filter(x => Number(x.n) !== Number(o.n)); close(); render(); toast('Oportunidad eliminada'); }
         catch (ex) { if (ex.message !== 'clave') toast('No se pudo eliminar', true); }
       };

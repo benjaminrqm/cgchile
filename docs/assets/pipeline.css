@@ -12,6 +12,8 @@
 .btn:disabled{opacity:.5;cursor:default}
 .pl-ghost{border:1px solid #d2d2d7;background:#fff;border-radius:980px;padding:7px 14px;cursor:pointer;font-size:13px;white-space:nowrap}
 .pl-ghost:hover{background:#f5f5f7}
+.pl-sheetbtn{text-decoration:none;color:#1F5C45;border-color:#1F5C45;display:inline-flex;align-items:center}
+.pl-sheetbtn[hidden]{display:none}
 .pl-link{display:block;margin:12px auto 0;border:0;background:none;color:var(--accent);cursor:pointer;font-size:14px}
 .pl-main{flex:1;overflow:auto;min-height:0}
 .pl-res{max-width:1180px;margin:0 auto}
