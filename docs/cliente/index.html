@@ -9,6 +9,7 @@
 <link rel="apple-touch-icon" href="../assets/brand/apple-touch-icon.png">
 <title>Calendario de contenidos</title>
 <link rel="stylesheet" href="../assets/cal.css">
+<link rel="stylesheet" href="../assets/pipeline.css?v=1">
 <style>
 :root{--text:#1d1d1f;--text2:#6e6e73;--line:#e5e5ea;--accent:#0071e3;--font:-apple-system,BlinkMacSystemFont,"SF Pro Text","Inter","Helvetica Neue",Arial,sans-serif}
 *{box-sizing:border-box} html,body{margin:0;height:100%}
@@ -132,10 +133,26 @@ button,input{font:inherit;color:inherit}
   </form>
 </div>
 
+<div class="gate" id="choose" style="display:none">
+  <form onsubmit="return false">
+    <img class="brand-gate" src="../assets/brand/creator-growth-negro.png" alt="Creator Growth">
+    <h1 id="chooseTitle">¿A qué área quieres entrar?</h1>
+    <p>Elige la sección del portal.</p>
+    <div class="choose">
+      <button type="button" id="goMkt"><i style="background:#e8f0fb;color:#0b4f9c"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="4" width="14" height="13" rx="2"/><path d="M3 8h14M7 2.5v3M13 2.5v3"/></svg></i><span><b>Marketing</b><small>Calendario de contenidos, resultados e ideas</small></span></button>
+      <button type="button" id="goCom"><i style="background:#e3f4e8;color:#1F5C45"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 16l4.5-5 3.5 3L17 6"/><path d="M12.5 6H17v4.5"/></svg></i><span><b>Comercial</b><small>Pipeline de oportunidades, bitácora y metas</small></span></button>
+    </div>
+    <button class="pl-link" type="button" id="chooseOut">Salir</button>
+  </form>
+</div>
+
+<div class="com" id="com"></div>
+
 <div class="app" id="app">
   <div class="head">
     <div class="who"><img class="brand" src="../assets/brand/creator-growth-negro.png" alt="Creator Growth"><span class="sep"></span><span class="dot" id="cDot"></span><span id="cName"></span> <small id="updated"></small></div>
     <button class="sideBtn" id="sideBtn">Plan e ideas</button>
+    <button class="pl-switch" id="comBtn" style="display:none">Ir a Comercial</button>
     <button class="out" id="logout">Salir</button>
   </div>
   <div class="body" id="body">
@@ -148,10 +165,19 @@ button,input{font:inherit;color:inherit}
 <div class="modal" id="detail"><div class="sheet" id="detailBody"></div></div>
 
 <script src="../assets/cal.js"></script>
+<script src="../assets/pipeline.js?v=1"></script>
 <script>
 // Usuario = nombre de la marca. Se convierte al identificador del calendario (docs/c/<slug>.json).
 const ALIAS = { 'cso': 'clinica-sol-oriente', 'sol-oriente': 'clinica-sol-oriente', 'clinica-sol-oriente': 'clinica-sol-oriente', 'mp': 'medical-plaza', 'medical-plaza': 'medical-plaza' };
 const toSlug = s => { const k = String(s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,''); return ALIAS[k] || k; };
+// Sección Comercial (pipeline). La URL es la aplicación web de Apps Script de la planilla del cliente;
+// la clave comercial la valida ese script, nunca está en este repositorio.
+const COMERCIAL = {
+  'clinica-sol-oriente': { url: '' }
+};
+const comCfg = () => { const c = COMERCIAL[slug]; if (!c) return null;
+  const local = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && new URLSearchParams(location.search).get('mock');
+  return local ? { url: 'mock' } : c; };
 let slug = new URLSearchParams(location.search).get('c') || localStorage.getItem('cg-portal-last') || '';
 let PASS_KEY = 'cg-portal-' + slug;
 let data = null, state = { mode: matchMedia('(max-width:700px)').matches ? 'list' : 'month', cursor: new Date() };
@@ -316,9 +342,28 @@ function openDetail(id){
   document.getElementById('detail').classList.add('open');
 }
 
+const $ = id => document.getElementById(id);
+function hideAll(){ $('gate').style.display = 'none'; $('choose').style.display = 'none'; $('app').classList.remove('on'); $('com').classList.remove('on'); }
+function entered(){ if (comCfg()) showChoose(); else show(); }
+function showChoose(){
+  hideAll(); $('choose').style.display = '';
+  $('chooseTitle').textContent = data.client.name;
+  document.title = `Portal · ${data.client.name}`;
+}
+let comMounted = false;
+function showCom(){
+  hideAll(); $('com').classList.add('on');
+  document.title = `Comercial · ${data.client.name}`;
+  if (comMounted) return;
+  comMounted = true;
+  Pipeline.mount($('com'), { url: comCfg().url, slug, clientName: data.client.name, color: data.client.color,
+    onBack: () => { comMounted = false; showChoose(); }, onMarketing: show, onLogout: logout });
+}
+function logout(){ ['cg-portal-' + slug, 'cg-com-' + slug, 'cg-portal-last'].forEach(k => localStorage.removeItem(k)); location.href = location.pathname; }
 function show(){
-  document.getElementById('gate').style.display = 'none';
-  document.getElementById('app').classList.add('on');
+  hideAll();
+  $('app').classList.add('on');
+  $('comBtn').style.display = comCfg() ? '' : 'none';
   document.title = `Calendario · ${data.client.name}`;
   document.getElementById('cName').textContent = data.client.name;
   document.getElementById('cDot').style.background = data.client.color;
@@ -335,7 +380,11 @@ document.getElementById('view').addEventListener('click', e => {
 document.getElementById('detail').addEventListener('click', e => { if (e.target.id === 'detail') e.target.classList.remove('open'); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') document.getElementById('detail').classList.remove('open'); });
 document.getElementById('sideBtn').onclick = e => { const b = document.getElementById('body'); b.classList.toggle('showSide'); e.target.textContent = b.classList.contains('showSide') ? 'Calendario' : 'Plan e ideas'; };
-document.getElementById('logout').onclick = () => { localStorage.removeItem(PASS_KEY); localStorage.removeItem('cg-portal-last'); location.href = location.pathname; };
+document.getElementById('logout').onclick = logout;
+$('comBtn').onclick = showCom;
+$('goMkt').onclick = show;
+$('goCom').onclick = showCom;
+$('chooseOut').onclick = logout;
 
 const gateForm = document.getElementById('gateForm');
 gateForm.onsubmit = async e => {
@@ -348,8 +397,8 @@ gateForm.onsubmit = async e => {
   try {
     data = await load(pass);
     if (gateForm.elements.remember.checked) { localStorage.setItem(PASS_KEY, pass); localStorage.setItem('cg-portal-last', slug); }
-    history.replaceState(null, '', `?c=${encodeURIComponent(slug)}`);
-    show();
+    history.replaceState(null, '', `?c=${encodeURIComponent(slug)}${location.search.includes('mock=') ? '&mock=1' : ''}`);
+    entered();
   } catch (ex) {
     err.textContent = 'Usuario o contraseña incorrectos.';
   } finally { btn.disabled = false; btn.textContent = 'Ver calendario'; }
@@ -357,7 +406,7 @@ gateForm.onsubmit = async e => {
 
 (async () => {
   const saved = slug && localStorage.getItem(PASS_KEY);
-  if (saved) { try { data = await load(saved); return show(); } catch { localStorage.removeItem(PASS_KEY); } }
+  if (saved) { try { data = await load(saved); return entered(); } catch { localStorage.removeItem(PASS_KEY); } }
   // Con link directo (?c=...) el usuario viene ya escrito
   const fromLink = new URLSearchParams(location.search).get('c');
   if (fromLink) { gateForm.elements.user.value = fromLink.split('-').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' '); gateForm.elements.pass.focus(); }
