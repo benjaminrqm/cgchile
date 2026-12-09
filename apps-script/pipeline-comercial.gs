@@ -13,8 +13,9 @@
  *  4. Copia la URL que termina en /exec y agrégala al portal (COMERCIAL en docs/cliente/index.html).
  *  5. Comparte la planilla (botón Compartir) como Editor con quienes prefieran trabajar en ella.
  *
- * Seguridad: la URL es pública, pero cada llamada exige la CLAVE comercial.
- * La CLAVE vive solo aquí (en tu Google), nunca en el repositorio público.
+ * Seguridad: la URL es pública, pero cada llamada exige la CLAVE comercial (equipo) o la CLAVE_ADMIN.
+ * Con la clave de administrador además se edita el equipo, quién accede a la planilla y los parámetros.
+ * Las claves viven solo aquí (en tu Google), nunca en el repositorio público.
  * Para cambiarla: edita CLAVE, guarda y "Administrar implementaciones → Editar → Nueva versión".
  *
  * Reglas para no romper el vínculo:
@@ -23,6 +24,7 @@
  *  - Las columnas grises son fórmulas: no escribir en ellas.
  */
 const CLAVE = '__CLAVE__';
+const CLAVE_ADMIN = '__CLAVE_ADMIN__';
 
 const PIPE = 'Pipeline', BIT = 'Bitacora', RACI = 'RACI', PAR = 'Parametros';
 
@@ -286,6 +288,21 @@ function saveConfig_(c) {
   return (c.equipo || []).length > max ? max : 0;
 }
 
+/* ------------------------------------------------------------------ administración: equipo y acceso a la planilla */
+function equipoSet_(list) {
+  const eqR = block_('lst_resp', 'N6:N20', 1), max = eqR.getNumRows();
+  if (list.length > max) return false;
+  eqR.setValues(Array.from({ length: max }, function (_, i) { return [list[i] ? txt_(list[i], 80) : '']; }));
+  return true;
+}
+function access_() {
+  const ss = ss_();
+  let owner = '';
+  try { owner = ss.getOwner() ? ss.getOwner().getEmail() : ''; } catch (e) { owner = ''; }
+  return { owner: owner, editors: ss.getEditors().map(function (u) { return u.getEmail(); }).filter(function (m) { return m && m !== owner; }) };
+}
+const isEmail_ = function (m) { return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(m || '')); };
+
 /* ------------------------------------------------------------------ ediciones hechas a mano en la planilla */
 // Disparador simple: marca la fila de Pipeline como modificada cuando alguien la edita en la planilla,
 // así el portal avisa si dos personas cambian la misma oportunidad al mismo tiempo.
@@ -316,13 +333,49 @@ function doGet() {
 function doPost(e) {
   let d;
   try { d = JSON.parse(e.postData.contents); } catch (err) { return out_({ ok: false, error: 'bad' }); }
-  if (!d || d.clave !== CLAVE) { Utilities.sleep(800); return out_({ ok: false, error: 'clave' }); }
+  const role = !d ? '' : CLAVE_ADMIN.length >= 8 && d.clave === CLAVE_ADMIN ? 'admin' : d.clave === CLAVE ? 'equipo' : '';
+  if (!role) { Utilities.sleep(800); return out_({ ok: false, error: 'clave' }); }
+  const ADMIN_ONLY = { saveConfig: 1, addPerson: 1, removePerson: 1, addAccess: 1, removeAccess: 1 };
+  if (ADMIN_ONLY[d.action] && role !== 'admin') return out_({ ok: false, error: 'admin' });
   const who = String(d.who || '').slice(0, 80);
   try {
     setup_();
     switch (d.action) {
-      case 'load':
-        return out_({ ok: true, ops: readOps_().ops.map(clean_), log: readLog_().map(clean_), config: config_(), sheetUrl: ss_().getUrl() });
+      case 'load': {
+        const r = { ok: true, role: role, ops: readOps_().ops.map(clean_), log: readLog_().map(clean_), config: config_(), sheetUrl: ss_().getUrl() };
+        if (role === 'admin') r.access = access_();
+        return out_(r);
+      }
+
+      case 'addPerson': return withLock_(function () {
+        const name = String(d.nombre || '').trim().slice(0, 80), mail = String(d.email || '').trim().toLowerCase();
+        if (!name) return out_({ ok: false, error: 'empty' });
+        if (mail && !isEmail_(mail)) return out_({ ok: false, error: 'email' });
+        const eq = config_().equipo;
+        if (eq.indexOf(name) < 0) { eq.push(name); if (!equipoSet_(eq)) return out_({ ok: false, error: 'lleno' }); }
+        if (mail) ss_().addEditor(mail);
+        SpreadsheetApp.flush();
+        return out_({ ok: true, config: config_(), access: access_() });
+      });
+
+      case 'removePerson': return withLock_(function () {
+        equipoSet_(config_().equipo.filter(function (x) { return x !== String(d.nombre || '').trim(); }));
+        SpreadsheetApp.flush();
+        return out_({ ok: true, config: config_() });
+      });
+
+      case 'addAccess': return withLock_(function () {
+        const mail = String(d.email || '').trim().toLowerCase();
+        if (!isEmail_(mail)) return out_({ ok: false, error: 'email' });
+        ss_().addEditor(mail);
+        return out_({ ok: true, access: access_() });
+      });
+
+      case 'removeAccess': return withLock_(function () {
+        const mail = String(d.email || '').trim().toLowerCase(), A = access_();
+        if (mail && mail !== A.owner && A.editors.indexOf(mail) >= 0) ss_().removeEditor(mail);
+        return out_({ ok: true, access: access_() });
+      });
 
       case 'saveOp': return withLock_(function () {
         const R = readOps_(), o = d.op || {};
@@ -380,7 +433,9 @@ function doPost(e) {
       });
 
       case 'saveConfig': return withLock_(function () {
-        const cut = saveConfig_(d.config || {});
+        const c = d.config || {};
+        if (!c.equipo) c.equipo = config_().equipo;   // el equipo se edita con addPerson / removePerson
+        const cut = saveConfig_(c);
         SpreadsheetApp.flush();
         return out_({ ok: true, config: config_(), cut: cut });
       });

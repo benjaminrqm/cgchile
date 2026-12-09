@@ -126,11 +126,11 @@
       root.innerHTML = `<div class="gate"><form id="plGate">
         <img class="brand-gate" src="../assets/brand/creator-growth-negro.png" alt="Creator Growth">
         <h1>Comercial</h1>
-        <p>Pipeline de oportunidades de ${esc(opts.clientName)}. Ingresa tu nombre y la clave del área comercial.</p>
+        <p>Pipeline de oportunidades de ${esc(opts.clientName)}. Ingresa tu nombre y la clave del área comercial (o la de administrador).</p>
         <span class="flabel">Tu nombre</span>
         <input type="text" name="who" placeholder="Nombre y apellido" autocomplete="name" value="${esc(S.who)}" required maxlength="80">
         <span class="flabel">Clave comercial</span>
-        <input type="password" name="clave" placeholder="Clave comercial" autocomplete="current-password" required>
+        <input type="password" name="clave" placeholder="Clave comercial o de administrador" autocomplete="current-password" required>
         <div class="err">${esc(err || '')}</div>
         <label><input type="checkbox" name="remember" checked> Recordar en este dispositivo</label>
         <button class="btn" type="submit">Entrar a Comercial</button>
@@ -160,6 +160,8 @@
       S.ops = j.ops || []; S.log = j.log || [];
       S.cfg = Object.assign({}, DEFAULT_CONFIG, j.config || {});
       S.sheetUrl = j.sheetUrl || '';
+      S.role = j.role || 'equipo'; S.access = j.access || null;
+      if (S.tab === 'ajustes' && S.role !== 'admin') S.tab = 'resumen';
       S.loadedAt = new Date();
       const b = root.querySelector('#plSheetBtn'); if (b) { b.href = S.sheetUrl; b.hidden = !S.sheetUrl; }
     }
@@ -173,12 +175,13 @@
       root.innerHTML = `<div class="pl">
         <div class="head">
           <div class="who"><img class="brand" src="../assets/brand/creator-growth-negro.png" alt="Creator Growth"><span class="sep"></span><span class="dot" style="background:${esc(opts.color || '#1F5C45')}"></span><span>${esc(opts.clientName)}</span> <small>· Comercial</small></div>
+          ${S.role === 'admin' ? '<button class="pl-switch pl-admin" id="plAdmin" title="Equipo, accesos y parámetros">⚙ Admin</button>' : ''}
           <button class="pl-switch" id="plMkt">Ir a Marketing</button>
           <button class="out" id="plOut">Salir</button>
         </div>
         <div class="pl-bar">
           <div class="seg" id="plTabs">
-            <button data-tab="resumen">Resumen</button><button data-tab="ops">Oportunidades</button><button data-tab="log">Bitácora</button><button data-tab="ajustes">Ajustes</button>
+            <button data-tab="resumen">Resumen</button><button data-tab="ops">Oportunidades</button><button data-tab="log">Bitácora</button>
           </div>
           <div class="pl-actions"><a class="pl-ghost pl-sheetbtn" id="plSheetBtn" target="_blank" rel="noopener" ${S.sheetUrl ? '' : 'hidden'} href="${esc(S.sheetUrl || '#')}" title="Abrir la misma información en la planilla de Google (Excel en la web)">Abrir en planilla ↗</a><button class="pl-ghost" id="plReload" title="Traer los últimos cambios del equipo">Actualizar</button><button class="btn sm" id="plNew">+ Nueva oportunidad</button></div>
         </div>
@@ -187,6 +190,7 @@
       </div>
       <div class="modal" id="plModal"><div class="sheet pl-sheet" id="plSheet"></div></div>`;
       root.querySelector('#plMkt').onclick = () => opts.onMarketing();
+      const ad = root.querySelector('#plAdmin'); if (ad) ad.onclick = () => { S.tab = 'ajustes'; render(); };
       root.querySelector('#plOut').onclick = () => { localStorage.removeItem(CK); opts.onLogout(); };
       root.querySelector('#plReload').onclick = () => reload();
       root.querySelector('#plNew').onclick = () => edit(null);
@@ -197,6 +201,7 @@
     function render() {
       if (!root.querySelector('#plMain')) return;
       root.querySelectorAll('#plTabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === S.tab));
+      const ad = root.querySelector('#plAdmin'); if (ad) ad.classList.toggle('on', S.tab === 'ajustes');
       root.querySelector('#plWho').textContent = `conectado como ${S.who}`;
       const m = root.querySelector('#plMain');
       m.innerHTML = S.tab === 'resumen' ? resumen() : S.tab === 'ops' ? lista() : S.tab === 'log' ? bitacora() : ajustes();
@@ -244,7 +249,7 @@
           ${tile(act.length, 'Oportunidades activas', sinMonto ? `${sinMonto} sin monto estimado` : '')}
           ${tile(clpShort(sum(act, 'total')), 'Pipeline activo', 'Suma de montos totales')}
           ${tile(clpShort(sum(act, 'pond')), 'Pipeline ponderado', 'Monto × probabilidad de cierre')}
-          ${tile(clpShort(sum(won, 'total')), 'Ganado', meta ? `${pct(sum(won, 'total') / meta)} de la meta ${clpShort(meta)}` : 'Meta 2027 sin definir (Ajustes)')}
+          ${tile(clpShort(sum(won, 'total')), 'Ganado', meta ? `${pct(sum(won, 'total') / meta)} de la meta ${clpShort(meta)}` : 'Meta 2027 sin definir (Admin)')}
           ${tile(won.length + lost.length ? pct(won.length / (won.length + lost.length)) : '—', 'Tasa de cierre', `${won.length} ganadas · ${lost.length} perdidas`)}
           ${tile(alerts.length, 'Alertas', 'Acciones vencidas u oportunidades frías')}
         </div>
@@ -327,13 +332,29 @@
 
     /* ---- Ajustes ---- */
     function ajustes() {
-      const c = S.cfg;
-      return `<form class="pl-aj" id="plAj">
-        <p class="muted">Estos parámetros aplican a todo el equipo y se guardan en la hoja Parametros de la planilla. Guarda al final.</p>
-        <p class="muted">Para agregar o renombrar unidades, tipos de cliente, etapas o motivos, edítalos directamente en la hoja Parametros${S.sheetUrl ? ` (<a href="${esc(S.sheetUrl)}" target="_blank" rel="noopener">abrir planilla</a>)` : ''}.</p>
+      const c = S.cfg, A = S.access || { owner: '', editors: [] };
+      return `<div class="pl-aj pl-aj-top">
+        <h3 class="pl-adm-t">Administración</h3>
+        <p class="muted">Solo visible con la clave de administrador.</p>
         <h4>Equipo comercial</h4>
-        <p class="muted">Un nombre por línea. Aparecen como opciones de responsable, aprobador y en el resumen.</p>
-        <textarea name="equipo" rows="5" placeholder="Nombre Apellido">${esc(c.equipo.join('\n'))}</textarea>
+        <p class="muted">Aparecen como responsables, aprobadores y en el resumen. Si agregas un correo de Google, además queda como editor de la planilla.</p>
+        <div class="pl-people">${c.equipo.map(n => `<span class="pl-chip">${esc(n)}<button type="button" data-rmp="${esc(n)}" title="Quitar del equipo">×</button></span>`).join('') || '<span class="muted">Sin personas todavía.</span>'}</div>
+        <form class="pl-addp" id="plAddP">
+          <input name="nombre" placeholder="Nombre y apellido" maxlength="80" required>
+          <input name="email" type="email" placeholder="Correo Google (opcional)" maxlength="120">
+          <button class="btn sm" type="submit">Agregar al equipo</button>
+        </form>
+        <h4>Acceso a la planilla</h4>
+        <p class="muted">Personas que pueden abrir y editar la planilla de Google directamente. El portal solo necesita la clave comercial.</p>
+        <div class="pl-acc">${A.owner ? `<div><span>${esc(A.owner)}</span><em>dueño</em></div>` : ''}${A.editors.map(m => `<div><span>${esc(m)}</span><button type="button" class="pl-ghost" data-rma="${esc(m)}">Quitar acceso</button></div>`).join('')}</div>
+        <form class="pl-addp" id="plAddA">
+          <input name="email" type="email" placeholder="correo@gmail.com" maxlength="120" required>
+          <button class="btn sm" type="submit">Dar acceso</button>
+        </form>
+      </div>
+      <form class="pl-aj" id="plAj">
+        <h4>Parámetros</h4>
+        <p class="muted">Se guardan en la hoja Parametros de la planilla y aplican a todo el equipo. Para agregar o renombrar unidades, tipos de cliente, etapas o motivos, edítalos en esa hoja${S.sheetUrl ? ` (<a href="${esc(S.sheetUrl)}" target="_blank" rel="noopener">abrir planilla</a>)` : ''}.</p>
         <h4>Metas 2027 por unidad de negocio</h4>
         <p class="muted">Monto total de convenios o contratos nuevos ganados en 2027 (lo define Gerencia General).</p>
         <div class="pl-grid2">${c.unidades.map((u, i) => `<label><span>${esc(u.n)}</span><input type="number" min="0" step="1000000" name="meta${i}" value="${u.meta ?? ''}" placeholder="$"></label>`).join('')}</div>
@@ -369,18 +390,38 @@
         m.querySelector('#plFA').onchange = e => { S.f.alerta = e.target.checked; render(); };
         m.querySelector('#plCsv').onclick = csv;
       }
+      const adm = async (action, body, okMsg, form) => {
+        const btn = form && form.querySelector('.btn'); if (btn) btn.disabled = true;
+        try {
+          const j = await call(action, body);
+          if (!j.ok) throw new Error(j.error);
+          if (j.config) S.cfg = Object.assign({}, DEFAULT_CONFIG, j.config);
+          if (j.access) S.access = j.access;
+          render(); toast(okMsg);
+        } catch (ex) {
+          if (ex.message === 'clave') return;
+          toast({ email: 'Revisa el correo.', lleno: 'La planilla admite hasta 15 personas en el equipo.', admin: 'Necesitas la clave de administrador.' }[ex.message] || 'No se pudo guardar', true);
+          if (btn) btn.disabled = false;
+        }
+      };
+      const ap = m.querySelector('#plAddP');
+      if (ap) ap.onsubmit = e => { e.preventDefault(); const nombre = ap.elements.nombre.value.trim(), email = ap.elements.email.value.trim(); if (nombre) adm('addPerson', { nombre, email }, email ? `${nombre} agregado al equipo y a la planilla` : `${nombre} agregado al equipo`, ap); };
+      const aa = m.querySelector('#plAddA');
+      if (aa) aa.onsubmit = e => { e.preventDefault(); adm('addAccess', { email: aa.elements.email.value.trim() }, 'Acceso a la planilla otorgado', aa); };
+      m.querySelectorAll('[data-rmp]').forEach(b => b.onclick = () => { if (confirm(`¿Quitar a ${b.dataset.rmp} del equipo? Sus oportunidades no se borran.`)) adm('removePerson', { nombre: b.dataset.rmp }, 'Persona quitada del equipo'); });
+      m.querySelectorAll('[data-rma]').forEach(b => b.onclick = () => { if (confirm(`¿Quitar el acceso a la planilla de ${b.dataset.rma}?`)) adm('removeAccess', { email: b.dataset.rma }, 'Acceso quitado'); });
       const aj = m.querySelector('#plAj');
       if (aj) aj.onsubmit = async e => {
         e.preventDefault();
         const el = aj.elements, c = JSON.parse(JSON.stringify(S.cfg));
-        c.equipo = el.equipo.value.split('\n').map(s => s.trim()).filter(Boolean);
+        delete c.equipo;
         c.unidades.forEach((u, i) => { u.meta = num(el['meta' + i].value); });
         c.etapas.forEach((x, i) => { if (x.activa) x.p = Math.min(100, Math.max(0, num(el['p' + i].value) ?? x.p * 100)) / 100; });
         c.reglas = { aM: num(el.aM.value) ?? 0, aG: (num(el.aG.value) ?? 0) / 100, bM: num(el.bM.value) ?? 0, bG: (num(el.bG.value) ?? 0) / 100, fria: num(el.fria.value) ?? 30 };
         const btn = aj.querySelector('.btn'); btn.disabled = true; btn.textContent = 'Guardando…';
         try {
           const j = await call('saveConfig', { config: c }); if (!j.ok) throw 0;
-          S.cfg = Object.assign({}, DEFAULT_CONFIG, j.config || c); render();
+          S.cfg = Object.assign({}, DEFAULT_CONFIG, j.config || c); render(); window.scrollTo(0, 0);
           toast(j.cut ? `Ajustes guardados (la planilla admite ${j.cut} personas en el equipo)` : 'Ajustes guardados', !!j.cut);
         }
         catch { toast('No se pudo guardar', true); btn.disabled = false; btn.textContent = 'Guardar ajustes'; }
