@@ -82,14 +82,19 @@
       try {
         if (V) { await Secure.vault.unlock(pass); t.ok(); return done(); }
         if (!Secure.strength(pass).level) throw Error('weak');
-        const token = (legacy || f.elements.token.value).trim();
+        // Al pegar desde Notas o un mensaje pueden colarse espacios, saltos de línea o caracteres invisibles
+        const token = (legacy || f.elements.token.value).replace(/[\s\u200B-\u200D\u2060\uFEFF]/g, '');
+        if (!/^(github_pat_|ghp_)\w{20,}$/.test(token)) throw Error('formato');
         const r = await fetch(REPO, { headers: { Authorization: 'Bearer ' + token, Accept: 'application/vnd.github+json' }, cache: 'no-store' });
-        if (!r.ok && r.status !== 404) throw Error(r.status === 401 || r.status === 403 ? 'token' : 'net');
-        if (r.status === 404 && !legacy) throw Error('token');
+        if (!r.ok && r.status !== 404) throw Error({ 401: 'invalido', 403: 'permiso' }[r.status] || 'net');
+        if (r.status === 404 && !legacy) throw Error('repo');
         await Secure.vault.create(pass, { token }); localStorage.removeItem('cg-gh-token'); done();
       } catch (x) {
         if (V) { t.fail(); if (!wait(t, err)) err.textContent = 'Contraseña incorrecta.'; }
-        else err.textContent = { weak: 'Usa una contraseña más larga: al menos 10 caracteres.', token: 'GitHub no aceptó el token. Revisa que tenga acceso a organizador-data.' }[x.message] || 'No se pudo conectar con GitHub. Revisa tu internet y prueba de nuevo.';
+        else err.textContent = { weak: 'Usa una contraseña más larga: al menos 10 caracteres.', formato: 'Eso no parece el código completo. Empieza con github_pat_ y es largo; no es el nombre del token.',
+          invalido: 'GitHub no reconoce ese código: está incompleto, venció o lo regeneraste después. Regenera el token y copia el nuevo.',
+          repo: 'El código es válido, pero no puede ver organizador-data. En GitHub, abre el token y agrega ese repositorio y cgchile.',
+          permiso: 'El código es válido, pero le falta permiso. En GitHub, pon «Contenido» en Lectura y escritura.' }[x.message] || 'No se pudo conectar con GitHub. Revisa tu internet y prueba de nuevo.';
         b.disabled = false; b.textContent = txt;
       }
     };
