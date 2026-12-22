@@ -2,143 +2,46 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://api.github.com https://script.google.com https://script.googleusercontent.com; form-action 'none'; base-uri 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#FFFFFF">
 <link rel="icon" href="../assets/brand/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="../assets/brand/favicon-32.png" sizes="32x32">
 <link rel="apple-touch-icon" href="../assets/brand/apple-touch-icon.png">
-<title>Organizador — cgchile</title>
-<style>
-:root{
-  --bg:#f5f5f7; --panel:#fff; --text:#1d1d1f; --text2:#6e6e73; --line:#e5e5ea;
-  --accent:#0071e3; --radius:14px;
-  --font:-apple-system,BlinkMacSystemFont,"SF Pro Text","Inter","Helvetica Neue",Arial,sans-serif;
-  --day:34px; --rowh:44px; --labelw:260px;
-}
-*{box-sizing:border-box} html,body{margin:0;height:100%}
-body{font-family:var(--font);background:var(--bg);color:var(--text);-webkit-font-smoothing:antialiased;font-size:14px;letter-spacing:-.01em}
-button,input,select{font:inherit;color:inherit}
-.app{display:grid;grid-template-columns:240px 1fr;height:100vh}
-
-/* Sidebar */
-.side{background:rgba(255,255,255,.7);backdrop-filter:blur(20px);border-right:1px solid var(--line);padding:20px 14px;display:flex;flex-direction:column;gap:4px;overflow:auto}
-.side h1{font-size:20px;margin:0 8px 18px;font-weight:700;letter-spacing:-.02em}
-.side h2{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--text2);margin:16px 8px 6px;font-weight:600}
-.client{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:9px;cursor:pointer;border:0;background:none;text-align:left;width:100%}
-.client:hover{background:rgba(0,0,0,.04)}
-.client.active{background:var(--accent);color:#fff}
-.client.active .count{color:rgba(255,255,255,.8)}
-.dot{width:10px;height:10px;border-radius:50%;flex:none}
-.client .name{flex:1}
-.count{font-size:12px;color:var(--text2)}
-.add-client{color:var(--accent)}
-.stats{margin-top:auto;padding:12px 10px;font-size:12px;color:var(--text2);line-height:1.7}
-.sync{display:flex;align-items:center;gap:7px;padding:8px 10px;font-size:12px;color:var(--text2);border-top:1px solid var(--line)}
-.sync a{color:var(--accent)}
-.toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:#1d1d1f;color:#fff;padding:12px 18px;border-radius:12px;font-size:13px;z-index:30;box-shadow:0 8px 30px rgba(0,0,0,.25)}
-
-/* Main */
-.main{display:flex;flex-direction:column;min-width:0}
-.top{display:flex;align-items:center;gap:12px;padding:16px 24px;border-bottom:1px solid var(--line);background:rgba(245,245,247,.8);backdrop-filter:blur(20px)}
-.top .title{font-size:22px;font-weight:700;flex:1;letter-spacing:-.02em}
-.seg{display:inline-flex;background:#e8e8ed;border-radius:9px;padding:2px}
-.seg button{border:0;background:none;padding:6px 14px;border-radius:7px;cursor:pointer;font-size:13px;font-weight:500}
-.seg button.on{background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.12)}
-.btn{border:0;background:var(--accent);color:#fff;padding:8px 16px;border-radius:980px;cursor:pointer;font-weight:500}
-.btn:hover{background:#0077ed}
-.btn.ghost{background:#e8e8ed;color:var(--text)}
-.btn.danger{background:#ff3b30}
-.view{flex:1;overflow:auto;padding:20px 24px}
-
-/* Gantt */
-.gantt{background:var(--panel);border-radius:var(--radius);box-shadow:0 1px 2px rgba(0,0,0,.04);overflow:auto;position:relative}
-.g-grid{display:grid;position:relative}
-.g-head{position:sticky;top:0;z-index:3;background:#fff;display:flex;border-bottom:1px solid var(--line)}
-.g-head .corner{width:var(--labelw);flex:none;position:sticky;left:0;background:#fff;z-index:4;padding:10px 16px;font-weight:600;color:var(--text2);font-size:12px;display:flex;align-items:flex-end}
-.g-days{display:flex}
-.g-day{width:var(--day);flex:none;text-align:center;font-size:11px;color:var(--text2);padding:4px 0 8px}
-.g-day b{display:block;font-size:13px;color:var(--text);font-weight:500}
-.g-day.we{background:#fafafa}
-.g-day.today b{background:#ff3b30;color:#fff;border-radius:50%;width:22px;height:22px;line-height:22px;margin:0 auto}
-.g-month{font-size:11px;font-weight:700;color:var(--text);text-transform:capitalize}
-.g-row{display:flex;height:var(--rowh);border-bottom:1px solid #f2f2f4}
-.g-row.group{height:34px;background:#fbfbfd}
-.g-row .label{width:var(--labelw);flex:none;position:sticky;left:0;background:inherit;background-color:#fff;z-index:2;padding:0 16px;display:flex;align-items:center;gap:8px;border-right:1px solid var(--line);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-.g-row.group .label{background:#fbfbfd;font-weight:600;font-size:12px}
-.g-row .label .t{overflow:hidden;text-overflow:ellipsis}
-.g-track{position:relative;flex:none}
-.g-track .we{position:absolute;top:0;bottom:0;width:var(--day);background:#fafafa}
-.bar{position:absolute;top:9px;height:26px;border-radius:7px;color:#fff;font-size:12px;font-weight:500;padding:0 10px;display:flex;align-items:center;white-space:nowrap;overflow:hidden;cursor:pointer;box-shadow:0 1px 2px rgba(0,0,0,.15);transition:filter .15s,transform .15s}
-.bar:hover{filter:brightness(1.08);transform:translateY(-1px)}
-.bar .prog{position:absolute;right:0;top:0;bottom:0;background:rgba(255,255,255,.38)}
-.bar span{position:relative}
-.todayline{position:absolute;top:0;bottom:0;width:2px;background:#ff3b30;z-index:1;pointer-events:none}
-.status-pill{font-size:10px;padding:2px 7px;border-radius:980px;background:#f0f0f3;color:var(--text2);margin-left:auto;flex:none}
-
-/* Kanban / Flujo */
-.board{display:grid;grid-template-columns:repeat(5,minmax(220px,1fr));gap:14px;align-items:start;min-width:1150px}
-.col{background:#ebebf0;border-radius:var(--radius);padding:10px;min-height:200px}
-.col h3{font-size:13px;margin:4px 6px 10px;display:flex;justify-content:space-between;font-weight:600}
-.col h3 small{color:var(--text2);font-weight:500}
-.col.over{outline:2px dashed var(--accent);outline-offset:-4px}
-.card{background:#fff;border-radius:10px;padding:10px 12px;margin-bottom:8px;box-shadow:0 1px 2px rgba(0,0,0,.06);cursor:grab;border-left:4px solid}
-.card:active{cursor:grabbing}
-.card .ct{font-weight:600;margin-bottom:6px;line-height:1.3}
-.card .meta{font-size:12px;color:var(--text2);display:flex;justify-content:space-between;gap:6px}
-.card.late .meta .due{color:#ff3b30;font-weight:600}
-
-/* Modal */
-.modal{position:fixed;inset:0;background:rgba(0,0,0,.35);backdrop-filter:blur(4px);display:none;align-items:center;justify-content:center;z-index:20}
-.modal.open{display:flex}
-.sheet{background:#fff;border-radius:18px;padding:24px;width:min(440px,92vw);box-shadow:0 20px 60px rgba(0,0,0,.25)}
-.sheet h2{margin:0 0 16px;font-size:20px}
-.field{display:flex;flex-direction:column;gap:5px;margin-bottom:12px}
-.field label{font-size:12px;color:var(--text2);font-weight:500}
-.field input,.field select{border:1px solid #d2d2d7;border-radius:9px;padding:9px 11px;background:#fff}
-.field input:focus,.field select:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px rgba(0,113,227,.2)}
-.row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.actions{display:flex;gap:8px;justify-content:flex-end;margin-top:8px}
-.actions .left{margin-right:auto}
-.empty{padding:60px;text-align:center;color:var(--text2)}
-.field textarea{border:1px solid #d2d2d7;border-radius:9px;padding:9px 11px;font:inherit;resize:vertical;min-height:70px}
-.field textarea:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px rgba(0,113,227,.2)}
-.sheet.wide{width:min(620px,94vw);max-height:92vh;overflow:auto}
-
-.portal-box{background:#f5f5f7;border-radius:12px;padding:12px 14px;font-size:13px;line-height:1.5;margin-bottom:12px;word-break:break-all}
-
-@media (max-width:800px){
-  .app{grid-template-columns:1fr}
-  .side{display:none}
-  :root{--labelw:150px}
-}
-</style>
+<title>Organizador — Creator Growth</title>
+<link rel="stylesheet" href="../assets/fonts.css">
+<link rel="stylesheet" href="../assets/ui.css">
 <link rel="stylesheet" href="../assets/cal.css">
+<link rel="stylesheet" href="organizador.css">
 </head>
 <body>
-<div class="app">
-  <aside class="side">
-    <h1>Organizador</h1>
-    <button class="client active" data-client="all"><span class="dot" style="background:#1d1d1f"></span><span class="name">Todos</span><span class="count" id="count-all"></span></button>
-    <h2>Clientes</h2>
-    <div id="clientList"></div>
-    <button class="client add-client" id="addClient">＋ Nuevo cliente</button>
-    <div class="stats" id="stats"></div>
-    <div class="sync" id="syncStatus"></div>
-    <button class="client" id="disconnect" style="font-size:12px;color:var(--text2)">Desconectar este dispositivo</button>
+<div class="app on">
+  <header class="topbar"><img src="../assets/brand/creator-growth-negro.png" alt="Creator Growth"><b>Organizador</b></header>
+  <aside class="rail side">
+    <a class="rail__brand" href="../"><img src="../assets/brand/creator-growth-negro.png" alt="Creator Growth"></a>
+    <a href="../founder/#marketing"><i data-ico="izq"></i>Panel founder</a><hr>
+    <button class="nav on" data-client="all"><i data-ico="organizador"></i>Todo<span class="n" id="count-all"></span></button>
+    <h2>Marcas</h2>
+    <div id="clientList" style="display:contents"></div>
+    <button class="nav" id="addClient"><i data-ico="mas"></i>Nueva marca</button>
+    <div class="rail__end"><div class="stats" id="stats"></div><div class="sync" id="syncStatus"></div>
+    <button class="nav" id="disconnect"><i data-ico="salir"></i>Cerrar sesión</button></div>
   </aside>
 
   <section class="main">
     <div class="top">
-      <div class="title" id="viewTitle">Todos</div>
+      <h1 class="title" id="viewTitle">Todo</h1>
+      <button class="btn alt" id="planBtn" style="display:none">Plan del mes</button>
+      <button class="btn alt" id="ideasBtn" style="display:none">Ideas</button>
+      <button class="btn alt" id="portalBtn" style="display:none">Portal del cliente</button>
       <div class="seg" id="viewSeg">
         <button data-view="gantt" class="on">Gantt</button>
         <button data-view="flujo">Flujo</button>
         <button data-view="cal">Calendario</button>
       </div>
-      <button class="btn ghost cal-only" id="planBtn" style="display:none">Plan del mes</button>
-      <button class="btn ghost cal-only" id="ideasBtn" style="display:none">Ideas</button>
-      <button class="btn ghost" id="portalBtn" style="display:none">Portal del cliente</button>
-      <button class="btn" id="newTask">＋ Tarea</button>
+      <button class="btn" id="newTask"><i data-ico="mas"></i><span>Nueva tarea</span></button>
     </div>
     <div class="view" id="view"></div>
   </section>
@@ -160,7 +63,7 @@ button,input,select{font:inherit;color:inherit}
     <div class="field"><label>Estado</label><select name="status" id="statusSelect"></select></div>
     <div class="actions">
       <button type="button" class="btn danger left" id="deleteTask">Eliminar</button>
-      <button type="button" class="btn ghost" data-close>Cancelar</button>
+      <button type="button" class="btn alt" data-close>Cancelar</button>
       <button class="btn" type="submit">Guardar</button>
     </div>
   </form>
@@ -190,7 +93,7 @@ button,input,select{font:inherit;color:inherit}
     <div class="field"><label>Notas internas (solo tú)</label><textarea name="notes" rows="3"></textarea></div>
     <div class="actions">
       <button type="button" class="btn danger left" id="deletePost">Eliminar</button>
-      <button type="button" class="btn ghost" data-close>Cancelar</button>
+      <button type="button" class="btn alt" data-close>Cancelar</button>
       <button class="btn" type="submit">Guardar</button>
     </div>
   </form>
@@ -200,21 +103,22 @@ button,input,select{font:inherit;color:inherit}
 <div class="modal" id="portalModal">
   <form class="sheet" id="portalForm">
     <h2 id="portalTitle">Portal del cliente</h2>
-    <p style="color:var(--text2);margin:0 0 12px;line-height:1.5">El cliente ve <b>solo su calendario</b> (fechas, formatos, títulos, copys y estados), protegido con contraseña. Las notas internas nunca se publican.</p>
+    <p style="color:var(--text2);margin:0 0 12px;line-height:1.5">El cliente ve solo lo suyo: resultados, calendario, plan y datos del mes. Las notas internas nunca se publican.</p>
     <div class="portal-box" id="portalInfo"></div>
     <div class="portal-box" id="passView" style="display:flex;align-items:center;gap:10px;word-break:normal">
       <span style="flex:1">Contraseña: <b id="passShow"></b></span>
-      <button type="button" class="btn ghost" id="changePass">Cambiar</button>
+      <button type="button" class="btn alt sm" id="seePass">Ver</button><button type="button" class="btn alt sm" id="changePass">Cambiar</button>
     </div>
     <div class="field" id="passEdit">
       <label id="passLabel">Crea la contraseña del cliente</label>
-      <input name="password" minlength="6" autocomplete="off" placeholder="Mínimo 6 caracteres">
+      <input name="password" minlength="10" autocomplete="off" placeholder="Mínimo 10 caracteres">
+      <button type="button" class="link" id="genPass" style="align-self:flex-start">Generar una fuerte</button>
       <a href="" id="cancelPass" style="font-size:12px;color:var(--accent);display:none">Cancelar cambio y mantener la actual</a>
     </div>
-    <p id="portalError" style="color:#ff3b30;font-size:13px;margin:0 0 8px;display:none"></p>
+    <p id="portalError" style="color:var(--bad);font-size:13px;margin:0 0 8px;display:none"></p>
     <div class="actions">
-      <button type="button" class="btn ghost left" id="copyLink">Copiar link</button>
-      <button type="button" class="btn ghost" data-close>Cerrar</button>
+      <button type="button" class="btn alt left" id="copyLink">Copiar enlace</button>
+      <button type="button" class="btn alt" data-close>Cerrar</button>
       <button class="btn" type="submit" id="publishBtn">Publicar</button>
     </div>
   </form>
@@ -229,7 +133,7 @@ button,input,select{font:inherit;color:inherit}
     <div class="field"><label>Plan</label><textarea name="body" rows="16" placeholder="## Objetivo&#10;…&#10;&#10;## Pilares&#10;- …"></textarea></div>
     <div class="actions">
       <button type="button" class="btn danger left" id="deletePlan">Eliminar</button>
-      <button type="button" class="btn ghost" data-close>Cancelar</button>
+      <button type="button" class="btn alt" data-close>Cancelar</button>
       <button class="btn" type="submit">Guardar</button>
     </div>
   </form>
@@ -242,33 +146,18 @@ button,input,select{font:inherit;color:inherit}
     <div id="ideasSetup">
       <p style="color:var(--text2);margin:0 0 10px;line-height:1.5">Las ideas que dejan los clientes en su portal llegan a una planilla de <b>tu</b> Google Drive. Configúralo una vez:</p>
       <ol style="line-height:1.7;padding-left:20px;margin:0 0 12px;font-size:13.5px">
-        <li>Crea una planilla nueva en <a href="https://sheets.new" target="_blank" rel="noopener" style="color:var(--accent)">sheets.new</a> y ponle de nombre <b>Ideas clientes cgchile</b>.</li>
+        <li>Crea una planilla nueva en <a href="https://sheets.new" target="_blank" rel="noopener" style="color:var(--green)">sheets.new</a> y ponle de nombre <b>Ideas clientes cgchile</b>.</li>
         <li>En la planilla: <b>Extensiones → Apps Script</b>. Borra lo que aparezca, pega el código (botón de abajo) y guarda (⌘S).</li>
         <li><b>Implementar → Nueva implementación →</b> tipo <b>Aplicación web</b>. Ejecutar como: <b>Yo</b>. Quién tiene acceso: <b>Cualquier usuario</b>. Autoriza con tu cuenta.</li>
         <li>Copia la <b>URL de la aplicación web</b> (termina en <code>/exec</code>) y pégala aquí.</li>
       </ol>
-      <div class="actions" style="justify-content:flex-start;margin:0 0 12px"><button type="button" class="btn ghost" id="copyScript">Copiar código</button></div>
+      <div class="actions" style="justify-content:flex-start;margin:0 0 12px"><button type="button" class="btn alt" id="copyScript">Copiar código</button></div>
       <div class="field"><label>URL de la aplicación web</label><input id="ideasUrl" placeholder="https://script.google.com/macros/s/…/exec"></div>
-      <p id="ideasErr" style="color:#ff3b30;font-size:13px;margin:0 0 8px;display:none"></p>
-      <div class="actions"><button type="button" class="btn ghost" data-close>Cerrar</button><button type="button" class="btn" id="saveIdeas">Probar y guardar</button></div>
+      <p id="ideasErr" style="color:var(--bad);font-size:13px;margin:0 0 8px;display:none"></p>
+      <div class="actions"><button type="button" class="btn alt" data-close>Cerrar</button><button type="button" class="btn" id="saveIdeas">Probar y guardar</button></div>
     </div>
     <div id="ideasList"></div>
   </div>
-</div>
-
-<!-- Modal conectar GitHub -->
-<div class="modal" id="connectModal">
-  <form class="sheet" id="connectForm">
-    <h2>Conectar organizador</h2>
-    <p style="color:var(--text2);margin:0 0 14px;line-height:1.5">Tus tareas se guardan en el repositorio privado <b id="repoName"></b>. Pega un token de GitHub con acceso <b>solo a ese repositorio</b> (permiso <i>Contents: Read and write</i>). Se guarda únicamente en este dispositivo.</p>
-    <p style="margin:0 0 14px"><a id="tokenLink" target="_blank" rel="noopener" style="color:var(--accent)">Crear token en GitHub ›</a></p>
-    <div class="field"><label>Token</label><input name="token" type="password" autocomplete="off" required placeholder="github_pat_…"></div>
-    <p id="connectError" style="color:#ff3b30;font-size:13px;margin:0 0 8px;display:none"></p>
-    <div class="actions">
-      <button type="button" class="btn ghost" data-close>Ahora no</button>
-      <button class="btn" type="submit">Conectar</button>
-    </div>
-  </form>
 </div>
 
 <!-- Modal cliente -->
@@ -278,600 +167,16 @@ button,input,select{font:inherit;color:inherit}
     <div class="field"><label>Nombre</label><input name="name" required placeholder="Ej: Medical Plaza"></div>
     <div class="field"><label>Color</label><input type="color" name="color" value="#5e5ce6"></div>
     <div class="actions">
-      <button type="button" class="btn ghost" data-close>Cancelar</button>
+      <button type="button" class="btn alt" data-close>Cancelar</button>
       <button class="btn" type="submit">Crear</button>
     </div>
   </form>
 </div>
 
+<script src="../assets/secure.js"></script>
+<script src="../assets/icons.js"></script>
 <script src="../assets/cal.js"></script>
-<script>
-/* ============ Datos ============ */
-const STATUSES = [
-  {id:'idea',   name:'Ideas'},
-  {id:'todo',   name:'Por hacer'},
-  {id:'doing',  name:'En proceso'},
-  {id:'review', name:'Revisión'},
-  {id:'done',   name:'Entregado'},
-];
-const PROGRESS = {idea:0, todo:0, doing:.5, review:.85, done:1};
-const KEY = 'cg-organizador-v1';
-
-function iso(d){ return d.toISOString().slice(0,10); }
-function addDays(d,n){ const x=new Date(d); x.setDate(x.getDate()+n); return x; }
-const T0 = new Date(); T0.setHours(0,0,0,0);
-const rel = n => iso(addDays(T0,n));
-
-// Datos de ejemplo: se reemplazan por los tuyos
-const SAMPLE = {
-  clients:[
-    {id:'mp',  name:'Medical Plaza',   color:'#0a84ff'},
-    {id:'igl', name:'Iglesia',         color:'#bf5af2'},
-    {id:'cdo', name:'Casa de Oración', color:'#ff9f0a'},
-    {id:'per', name:'Personal',        color:'#30d158'},
-  ],
-  tasks:[
-    {id:1, title:'Parrilla de contenidos', client:'mp',  project:'Contenido mensual', start:rel(-6), end:rel(-1), status:'done'},
-    {id:2, title:'Grabación reels',        client:'mp',  project:'Contenido mensual', start:rel(-1), end:rel(3),  status:'doing'},
-    {id:3, title:'Edición y publicación',  client:'mp',  project:'Contenido mensual', start:rel(3),  end:rel(10), status:'todo'},
-    {id:4, title:'Afiche evento',          client:'igl', project:'Evento',            start:rel(-3), end:rel(2),  status:'review'},
-    {id:5, title:'Historias semanales',    client:'igl', project:'Redes',             start:rel(0),  end:rel(14), status:'doing'},
-    {id:6, title:'Carrusel versículo',     client:'cdo', project:'Redes',             start:rel(2),  end:rel(6),  status:'todo'},
-    {id:7, title:'Idea de serie',          client:'cdo', project:'Redes',             start:rel(8),  end:rel(16), status:'idea'},
-    {id:8, title:'Diseño portafolio web',  client:'per', project:'cgchile.com',       start:rel(-2), end:rel(12), status:'doing'},
-  ]
-};
-
-/* ============ Sincronización ============
-   - Copia local en localStorage para abrir al instante y funcionar sin internet.
-   - Un repo privado de GitHub es la fuente de verdad entre dispositivos.
-   - "version" (sha) evita pisar cambios hechos en otro dispositivo (409 = conflicto). */
-const cached = JSON.parse(localStorage.getItem(KEY) || 'null');
-let db = cached?.data || cached?.clients && cached || SAMPLE;   // acepta el formato antiguo
-let sync = { version: cached?.version || 0, dirty: !!cached?.dirty, saving: false, timer: null, status: 'loading' };
-let state = { client:'all', view:'gantt', editing:null, calMode:'month', cursor:new Date(), editingPost:null };
-const norm = d => { d.clients ||= []; d.tasks ||= []; d.posts ||= []; d.plans ||= []; d.settings ||= {}; return d; };
-norm(db);
-
-sync.base = cached?.base || null;   // última versión que este equipo vio en el servidor
-const persistLocal = () => localStorage.setItem(KEY, JSON.stringify({ data: db, version: sync.version, dirty: sync.dirty, base: sync.base }));
-
-// Combina por elemento (cliente / tarea) usando la última versión común ("base"):
-// lo que cambiaste aquí gana; lo que cambió solo en el otro dispositivo se conserva.
-function merge(base, mine, theirs){
-  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-  const out = {};
-  for (const key of ['clients', 'tasks', 'posts', 'plans']) {
-    const B = new Map((base?.[key] || []).map(x => [x.id, x]));
-    const M = new Map((mine[key] || []).map(x => [x.id, x]));
-    const T = new Map((theirs[key] || []).map(x => [x.id, x]));
-    const result = [];
-    for (const id of new Set([...T.keys(), ...M.keys()])) {
-      const b = B.get(id), m = M.get(id), t = T.get(id);
-      const mineChanged = !same(b, m);
-      if (mineChanged) { if (m) result.push(m); }          // cambio o borrado local gana
-      else if (t) result.push(t);                          // sin cambio local: lo del servidor
-    }
-    out[key] = result;
-  }
-  // Ajustes (no es lista): gana el cambio local si lo hubo
-  out.settings = !same(base?.settings, mine.settings) ? mine.settings : (theirs.settings || mine.settings || {});
-  return out;
-}
-
-function setSync(status){
-  sync.status = status;
-  const el = document.getElementById('syncStatus'); if(!el) return;
-  const map = {
-    loading: ['#8e8e93','Conectando…'],
-    ok:      ['#30d158','Sincronizado'],
-    saving:  ['#ff9f0a','Guardando…'],
-    offline: ['#ff9f0a','Sin conexión · guardado en este equipo'],
-    auth:    ['#ff3b30','Sin conectar · <a href="" onclick="openConnect();return false">conectar GitHub</a>'],
-    error:   ['#ff3b30','Error al sincronizar'],
-  };
-  const [c, t] = map[status];
-  el.innerHTML = `<span class="dot" style="background:${c};width:8px;height:8px"></span>${t}`;
-}
-
-/* ---- Almacenamiento: un archivo JSON en un repositorio PRIVADO de GitHub ----
-   La "versión" es el sha del archivo: GitHub rechaza (409) un guardado con sha viejo,
-   así se detecta cuando otro dispositivo guardó antes. */
-const GH = { owner:'benjaminrqm', repo:'organizador-data', path:'organizador.json', branch:'main' };
-const TOKEN_KEY = 'cg-gh-token';
-const getToken = () => localStorage.getItem(TOKEN_KEY);
-
-const b64encode = str => { const bytes = new TextEncoder().encode(str); let bin = ''; for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000)); return btoa(bin); };
-const b64decode = b64 => new TextDecoder().decode(Uint8Array.from(atob(b64.replace(/\s/g, '')), c => c.charCodeAt(0)));
-const authErr = () => Object.assign(new Error('auth'), {auth:true});
-
-async function gh(method, body){
-  const token = getToken(); if (!token) throw authErr();
-  const url = `https://api.github.com/repos/${GH.owner}/${GH.repo}/contents/${GH.path}` + (method === 'GET' ? `?ref=${GH.branch}` : '');
-  const res = await fetch(url, {
-    method, cache:'no-store',
-    headers: { 'Authorization': `Bearer ${token}`, 'Accept': 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' },
-    body: body ? JSON.stringify(body) : undefined,
-  });
-  if (res.status === 401 || res.status === 403) throw authErr();
-  return res;
-}
-
-async function readRemote(){
-  const res = await gh('GET');
-  if (res.status === 404) return { version: 0, data: null };            // todavía no existe el archivo
-  if (!res.ok) throw new Error('read ' + res.status);
-  const f = await res.json();
-  return { version: f.sha, data: JSON.parse(b64decode(f.content)) };
-}
-
-// Mismo contrato que tendría un servidor: { status: 200 | 409 | otro, body }
-async function api(method, body){
-  if (method === 'GET') return { status: 200, body: await readRemote() };
-  const res = await gh('PUT', {
-    message: `Organizador: actualización ${new Date().toISOString()}`,
-    content: b64encode(JSON.stringify(body.data, null, 1)),
-    branch: GH.branch,
-    ...(body.version ? { sha: body.version } : {}),
-  });
-  if (res.ok) return { status: 200, body: { version: (await res.json()).content.sha } };
-  if (res.status === 409 || res.status === 422) return { status: 409, body: await readRemote() };
-  if (res.status === 404) throw authErr();                              // el token no ve el repo
-  return { status: res.status, body: null };
-}
-
-function save(){
-  sync.dirty = true; persistLocal();
-  clearTimeout(sync.timer);
-  sync.timer = setTimeout(push, 600);
-  setSync('saving');
-}
-
-async function push(){
-  if (sync.saving || !sync.dirty) return;
-  sync.saving = true;
-  try {
-    const sent = JSON.stringify(db);
-    const { status, body } = await api('PUT', { version: sync.version, data: db });
-    if (status === 200) {
-      sync.version = body.version; sync.base = JSON.parse(sent);
-      if (JSON.stringify(db) === sent) sync.dirty = false;   // si hubo cambios mientras guardaba, se vuelve a enviar
-      persistLocal(); setSync(sync.dirty ? 'saving' : 'ok');
-      if (sync.dirty) setTimeout(push, 0);
-    } else if (status === 409) {
-      // Otro dispositivo guardó antes: se combinan ambos cambios y se vuelve a enviar.
-      db = norm(merge(sync.base, db, body.data)); sync.version = body.version; sync.base = body.data;
-      persistLocal(); render();
-      toast('Se combinaron tus cambios con los de otro dispositivo.');
-      sync.saving = false; return push();
-    } else { setSync('error'); }
-  } catch (e) {
-    setSync(e.auth ? 'auth' : 'offline');
-  } finally { sync.saving = false; }
-}
-
-async function pull(){
-  if (sync.dirty) return push();          // primero subir lo pendiente
-  try {
-    const { status, body } = await api('GET');
-    if (status !== 200) return setSync('error');
-    if (body.version === 0) {             // servidor vacío: se sube lo que hay en este equipo
-      sync.dirty = true; return push();
-    }
-    if (body.version !== sync.version) { db = norm(body.data); sync.version = body.version; sync.base = body.data; persistLocal(); render(); }
-    else if (!sync.base) { sync.base = body.data; persistLocal(); }
-    setSync('ok');
-  } catch (e) { setSync(e.auth ? 'auth' : 'offline'); }
-}
-
-function toast(msg){
-  const t = document.createElement('div'); t.className = 'toast'; t.textContent = msg;
-  document.body.appendChild(t); setTimeout(() => t.remove(), 5000);
-}
-
-window.addEventListener('online', pull);
-document.addEventListener('visibilitychange', () => { if (!document.hidden) pull(); });
-setInterval(() => { if (!document.hidden) pull(); }, 30000);
-
-const clientById = id => db.clients.find(c=>c.id===id) || {name:'—', color:'#8e8e93'};
-const visibleTasks = () => db.tasks.filter(t => state.client==='all' || t.client===state.client);
-const fmt = s => new Date(s+'T00:00').toLocaleDateString('es-CL',{day:'numeric',month:'short'});
-const esc = s => String(s).replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-
-/* ============ Sidebar ============ */
-function renderSide(){
-  const list = document.getElementById('clientList');
-  list.innerHTML = db.clients.map(c => {
-    const n = db.tasks.filter(t=>t.client===c.id && t.status!=='done').length;
-    return `<button class="client ${state.client===c.id?'active':''}" data-client="${c.id}">
-      <span class="dot" style="background:${c.color}"></span><span class="name">${esc(c.name)}</span><span class="count">${n||''}</span></button>`;
-  }).join('');
-  document.querySelector('[data-client="all"]').classList.toggle('active', state.client==='all');
-  document.getElementById('count-all').textContent = db.tasks.filter(t=>t.status!=='done').length || '';
-  const vt = visibleTasks();
-  const late = vt.filter(t=>t.status!=='done' && t.end < iso(T0)).length;
-  const week = vt.filter(t=>t.status!=='done' && t.end >= iso(T0) && t.end <= rel(7)).length;
-  document.getElementById('stats').innerHTML =
-    `<div>${vt.filter(t=>t.status==='doing').length} en proceso</div>
-     <div>${week} entregas esta semana</div>
-     <div style="color:${late?'#ff3b30':'inherit'}">${late} atrasadas</div>`;
-  document.getElementById('viewTitle').textContent = state.client==='all' ? 'Todos' : clientById(state.client).name;
-}
-
-/* ============ Gantt ============ */
-function renderGantt(){
-  const tasks = visibleTasks();
-  if(!tasks.length) return `<div class="empty">Sin tareas todavía. Crea la primera con “＋ Tarea”.</div>`;
-  const min = new Date(Math.min(...tasks.map(t=>+new Date(t.start+'T00:00')), +addDays(T0,-7)));
-  const max = new Date(Math.max(...tasks.map(t=>+new Date(t.end+'T00:00')), +addDays(T0,21)));
-  const start = addDays(min,-2), days = Math.round((max-start)/864e5)+4;
-  const dayW = parseInt(getComputedStyle(document.documentElement).getPropertyValue('--day'));
-  const width = days*dayW;
-
-  let head = '', weekends = '', lastMonth = -1;
-  for(let i=0;i<days;i++){
-    const d = addDays(start,i), we = d.getDay()===0||d.getDay()===6, today = +d===+T0;
-    const m = d.getMonth()!==lastMonth ? `<div class="g-month">${d.toLocaleDateString('es-CL',{month:'short'})}</div>` : '<div class="g-month">&nbsp;</div>';
-    lastMonth = d.getMonth();
-    head += `<div class="g-day ${we?'we':''} ${today?'today':''}">${m}${'LMMJVSD'[(d.getDay()+6)%7]}<b>${d.getDate()}</b></div>`;
-    if(we) weekends += `<div class="we" style="left:${i*dayW}px"></div>`;
-  }
-
-  // Agrupar por cliente → proyecto
-  const groups = {};
-  tasks.forEach(t => { const k = t.client+'|'+(t.project||'Sin proyecto'); (groups[k] ||= []).push(t); });
-  let rows = '';
-  Object.keys(groups).sort().forEach(k => {
-    const [cid, proj] = k.split('|'), c = clientById(cid);
-    rows += `<div class="g-row group"><div class="label"><span class="dot" style="background:${c.color}"></span>${esc(c.name)} · ${esc(proj)}</div><div class="g-track" style="width:${width}px">${weekends}</div></div>`;
-    groups[k].sort((a,b)=>a.start.localeCompare(b.start)).forEach(t => {
-      const s = Math.round((new Date(t.start+'T00:00')-start)/864e5);
-      const len = Math.round((new Date(t.end+'T00:00')-new Date(t.start+'T00:00'))/864e5)+1;
-      const st = STATUSES.find(x=>x.id===t.status).name;
-      rows += `<div class="g-row"><div class="label"><span class="t">${esc(t.title)}</span><span class="status-pill">${st}</span></div>
-        <div class="g-track" style="width:${width}px">${weekends}
-          <div class="bar" data-task="${t.id}" title="${esc(t.title)} · ${fmt(t.start)} → ${fmt(t.end)}"
-               style="left:${s*dayW+2}px;width:${len*dayW-4}px;background:${c.color};opacity:${t.status==='done'?.45:1}">
-            <div class="prog" style="width:${(1-PROGRESS[t.status])*100}%"></div><span>${esc(t.title)}</span></div>
-        </div></div>`;
-    });
-  });
-  const todayX = Math.round((T0-start)/864e5)*dayW + dayW/2;
-  return `<div class="gantt"><div class="g-head"><div class="corner">Proyecto / tarea</div><div class="g-days">${head}</div></div>
-    <div style="position:relative">${rows}<div class="todayline" style="left:calc(var(--labelw) + ${todayX}px)"></div></div></div>`;
-}
-
-/* ============ Flujo (Kanban) ============ */
-function renderFlujo(){
-  const tasks = visibleTasks();
-  return `<div class="board">${STATUSES.map(s => {
-    const items = tasks.filter(t=>t.status===s.id).sort((a,b)=>a.end.localeCompare(b.end));
-    return `<div class="col" data-status="${s.id}"><h3>${s.name}<small>${items.length}</small></h3>
-      ${items.map(t => { const c = clientById(t.client), late = t.status!=='done' && t.end < iso(T0);
-        return `<div class="card ${late?'late':''}" draggable="true" data-task="${t.id}" style="border-left-color:${c.color}">
-          <div class="ct">${esc(t.title)}</div>
-          <div class="meta"><span>${esc(c.name)}${t.project?' · '+esc(t.project):''}</span><span class="due">${fmt(t.end)}</span></div></div>`;
-      }).join('')}</div>`;
-  }).join('')}</div>`;
-}
-
-/* ============ Calendario de contenidos ============ */
-const visiblePosts = () => db.posts.filter(p => state.client==='all' || p.client===state.client);
-function renderCal(){
-  const posts = visiblePosts(), mode = state.calMode;
-  const opts = state.client==='all' ? { clientColor: id => clientById(id).color } : {};
-  return `<div class="cal-bar">
-      <h3>${Cal.title(state.cursor, mode)}</h3>
-      <div class="seg" id="calModeSeg"><button data-mode="week" class="${mode==='week'?'on':''}">Semana</button><button data-mode="month" class="${mode==='month'?'on':''}">Mes</button></div>
-      <div class="cal-nav"><button data-move="-1" aria-label="Anterior">‹</button><button class="today-btn" data-move="0">Hoy</button><button data-move="1" aria-label="Siguiente">›</button></div>
-    </div>
-    <div class="legend">${Cal.legendHTML()}${state.client==='all' ? ' · <span>Borde izquierdo = color del cliente</span>' : ''}</div>
-    <div class="cal-wrap">${mode==='week' ? Cal.weekHTML(posts, state.cursor, opts) : Cal.monthHTML(posts, state.cursor, opts)}</div>`;
-}
-
-/* ============ Render ============ */
-function render(){
-  renderSide();
-  const isCal = state.view==='cal';
-  const v = document.getElementById('view');
-  v.classList.toggle('calmode', isCal);
-  v.innerHTML = isCal ? renderCal() : state.view==='gantt' ? renderGantt() : renderFlujo();
-  document.getElementById('newTask').textContent = isCal ? '＋ Pieza' : '＋ Tarea';
-  document.getElementById('portalBtn').style.display = isCal && state.client!=='all' ? '' : 'none';
-  document.getElementById('planBtn').style.display = isCal && state.client!=='all' ? '' : 'none';
-  document.getElementById('ideasBtn').style.display = isCal ? '' : 'none';
-  const pk = Cal.monthKey(state.cursor), hasPlan = db.plans.some(p => p.client===state.client && p.month===pk);
-  document.getElementById('planBtn').textContent = hasPlan ? 'Plan del mes' : '＋ Plan del mes';
-  document.querySelectorAll('#viewSeg button').forEach(b=>b.classList.toggle('on', b.dataset.view===state.view));
-  if(state.view==='gantt'){ // centrar en hoy
-    const g = document.querySelector('.gantt'), line = document.querySelector('.todayline');
-    if(g && line) g.scrollLeft = Math.max(0, line.offsetLeft - g.clientWidth/2);
-  }
-}
-
-/* ============ Eventos ============ */
-document.querySelector('.side').addEventListener('click', e => {
-  const b = e.target.closest('[data-client]'); if(!b) return;
-  state.client = b.dataset.client; render();
-});
-document.getElementById('viewSeg').addEventListener('click', e => {
-  const b = e.target.closest('button'); if(!b) return; state.view = b.dataset.view; render();
-});
-document.getElementById('view').addEventListener('click', e => {
-  const el = e.target.closest('[data-task]'); if(el) return openTask(+el.dataset.task);
-  const p = e.target.closest('[data-post]'); if(p) return openPost(p.dataset.post);
-  const mv = e.target.closest('[data-move]'); if(mv){ state.cursor = Cal.move(state.cursor, state.calMode, +mv.dataset.move); return render(); }
-  const md = e.target.closest('[data-mode]'); if(md){ state.calMode = md.dataset.mode; return render(); }
-  const more = e.target.closest('[data-week]'); if(more){ state.calMode='week'; state.cursor=new Date(more.dataset.week+'T00:00'); return render(); }
-  const n = e.target.closest('[data-day]'); if(n) return openPost(null, n.dataset.day);
-});
-// Doble clic en un día vacío crea una pieza (como en iCloud)
-document.getElementById('view').addEventListener('dblclick', e => {
-  if (e.target.closest('[data-post]')) return;
-  const d = e.target.closest('[data-date]'); if(d) openPost(null, d.dataset.date);
-});
-
-// Drag & drop en Flujo
-let dragId = null;
-document.getElementById('view').addEventListener('dragstart', e => { const c = e.target.closest('.card'); if(c) dragId = +c.dataset.task; });
-document.getElementById('view').addEventListener('dragover', e => { const col = e.target.closest('.col'); if(col){ e.preventDefault(); col.classList.add('over'); }});
-document.getElementById('view').addEventListener('dragleave', e => { const col = e.target.closest('.col'); if(col) col.classList.remove('over'); });
-document.getElementById('view').addEventListener('drop', e => {
-  const col = e.target.closest('.col'); if(!col || dragId==null) return;
-  db.tasks.find(t=>t.id===dragId).status = col.dataset.status; dragId = null; save(); render();
-});
-
-// Modales
-const taskModal = document.getElementById('taskModal'), taskForm = document.getElementById('taskForm');
-const clientModal = document.getElementById('clientModal'), clientForm = document.getElementById('clientForm');
-document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => b.closest('.modal').classList.remove('open'));
-document.querySelectorAll('.modal').forEach(m => m.addEventListener('click', e => { if(e.target===m) m.classList.remove('open'); }));
-document.addEventListener('keydown', e => { if(e.key==='Escape') document.querySelectorAll('.modal.open').forEach(m=>m.classList.remove('open')); });
-
-function openTask(id){
-  state.editing = id ?? null;
-  const t = id ? db.tasks.find(x=>x.id===id)
-               : {title:'', client: state.client==='all' ? db.clients[0]?.id : state.client, project:'', start:iso(T0), end:rel(3), status:'todo'};
-  document.getElementById('clientSelect').innerHTML = db.clients.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('');
-  document.getElementById('statusSelect').innerHTML = STATUSES.map(s=>`<option value="${s.id}">${s.name}</option>`).join('');
-  document.getElementById('projectList').innerHTML = [...new Set(db.tasks.map(x=>x.project).filter(Boolean))].map(p=>`<option value="${esc(p)}">`).join('');
-  ['title','client','project','start','end','status'].forEach(k => taskForm.elements[k].value = t[k] || '');
-  document.getElementById('taskFormTitle').textContent = id ? 'Editar tarea' : 'Nueva tarea';
-  document.getElementById('deleteTask').style.display = id ? '' : 'none';
-  taskModal.classList.add('open'); taskForm.elements.title.focus();
-}
-document.getElementById('newTask').onclick = () => state.view==='cal' ? openPost() : openTask();
-
-// Piezas de contenido
-const postModal = document.getElementById('postModal'), postForm = document.getElementById('postForm');
-const POST_FIELDS = ['client','date','time','type','code','title','tag','status','copy','notes'];
-function openPost(id, date){
-  state.editingPost = id ?? null;
-  const p = id ? db.posts.find(x=>String(x.id)===String(id))
-               : {client: state.client==='all' ? db.clients[0]?.id : state.client, date: date || Cal.iso(new Date()), type:'post', status:'idea'};
-  document.getElementById('postClient').innerHTML = db.clients.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('');
-  document.getElementById('postType').innerHTML = Cal.TYPES.map(t=>`<option value="${t.id}">${t.name}</option>`).join('');
-  document.getElementById('postStatus').innerHTML = Cal.PSTATUS.map(s=>`<option value="${s.id}">${s.name}</option>`).join('');
-  POST_FIELDS.forEach(k => postForm.elements[k].value = p[k] || '');
-  document.getElementById('postFormTitle').textContent = id ? 'Editar pieza' : 'Nueva pieza';
-  document.getElementById('deletePost').style.display = id ? '' : 'none';
-  postModal.classList.add('open'); postForm.elements.title.focus();
-}
-postForm.onsubmit = e => {
-  e.preventDefault();
-  const f = Object.fromEntries(new FormData(postForm));
-  if (state.editingPost) Object.assign(db.posts.find(p=>String(p.id)===String(state.editingPost)), f);
-  else db.posts.push({id: 'p'+Date.now(), ...f});
-  save(); postModal.classList.remove('open'); render();
-};
-document.getElementById('deletePost').onclick = () => {
-  if(!confirm('¿Eliminar esta pieza?')) return;
-  db.posts = db.posts.filter(p=>String(p.id)!==String(state.editingPost)); save(); postModal.classList.remove('open'); render();
-};
-
-/* ---- Portal del cliente: publica SOLO el calendario de ese cliente, cifrado con su contraseña,
-   en el repo público de la web (docs/c/<slug>.json). Sin la contraseña el archivo es ilegible. ---- */
-const SITE = { owner:'benjaminrqm', repo:'cgchile', branch:'main', base: location.origin + location.pathname.replace(/organizador\/?.*$/, '') };
-const portalModal = document.getElementById('portalModal'), portalForm = document.getElementById('portalForm');
-const slugify = s => s.normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
-const portalLink = c => `${SITE.base}cliente/?c=${c.portal.slug}`;
-/* La contraseña la defines tú y NO cambia sola: "Actualizar contenido" siempre usa la guardada.
-   Solo cambia si apretas "Cambiar", escribes una nueva y publicas. */
-let changingPass = false;
-function paintPortal(){
-  const c = clientById(state.client), has = !!(c.portal?.publishedAt && c.portal.password);
-  const editing = !has || changingPass;
-  document.getElementById('passView').style.display = editing ? 'none' : 'flex';
-  document.getElementById('passShow').textContent = has ? c.portal.password : '';
-  document.getElementById('passEdit').style.display = editing ? '' : 'none';
-  document.getElementById('passLabel').textContent = has ? 'Nueva contraseña' : 'Crea la contraseña del cliente';
-  document.getElementById('cancelPass').style.display = has && changingPass ? '' : 'none';
-  portalForm.elements.password.required = editing;
-  document.getElementById('publishBtn').textContent = !has ? 'Publicar portal' : changingPass ? 'Guardar nueva contraseña y publicar' : 'Actualizar contenido';
-  document.getElementById('copyLink').disabled = !has || changingPass;
-  document.getElementById('portalError').style.display = 'none';
-}
-function openPortal(){
-  const c = clientById(state.client);
-  c.portal ||= { slug: slugify(c.name) || c.id, password: '', publishedAt: null };
-  changingPass = false; portalForm.elements.password.value = '';
-  document.getElementById('portalTitle').textContent = `Portal · ${c.name}`;
-  const n = db.posts.filter(p=>p.client===c.id).length;
-  document.getElementById('portalInfo').innerHTML = `<b>Link:</b> ${esc(portalLink(c))}<br><b>Piezas:</b> ${n}<br><b>Última publicación:</b> ${c.portal.publishedAt ? new Date(c.portal.publishedAt).toLocaleString('es-CL') : 'nunca'}`;
-  paintPortal();
-  portalModal.classList.add('open');
-}
-document.getElementById('portalBtn').onclick = openPortal;
-document.getElementById('changePass').onclick = () => { changingPass = true; paintPortal(); portalForm.elements.password.focus(); };
-document.getElementById('cancelPass').onclick = e => { e.preventDefault(); changingPass = false; portalForm.elements.password.value = ''; paintPortal(); };
-document.getElementById('copyLink').onclick = async () => {
-  const c = clientById(state.client); if(!c.portal?.publishedAt || changingPass) return;
-  await navigator.clipboard.writeText(`${portalLink(c)}\nContraseña: ${c.portal.password}`);   // siempre la publicada
-  toast('Link y contraseña copiados');
-};
-async function sitePut(path, content, message){
-  const token = getToken(); if(!token) throw authErr();
-  const url = `https://api.github.com/repos/${SITE.owner}/${SITE.repo}/contents/${path}`;
-  const headers = { 'Authorization': `Bearer ${token}`, 'Accept': 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' };
-  const cur = await fetch(`${url}?ref=${SITE.branch}`, { headers, cache:'no-store' });
-  if (cur.status === 401 || cur.status === 403) throw authErr();
-  const sha = cur.ok ? (await cur.json()).sha : undefined;
-  const res = await fetch(url, { method:'PUT', headers, body: JSON.stringify({ message, branch: SITE.branch, content: b64encode(content), ...(sha ? {sha} : {}) }) });
-  if (res.status === 401 || res.status === 403 || res.status === 404) throw authErr();
-  if (!res.ok) throw new Error('put ' + res.status);
-}
-portalForm.onsubmit = async e => {
-  e.preventDefault();
-  const c = clientById(state.client);
-  const has = !!(c.portal.publishedAt && c.portal.password), editing = !has || changingPass;
-  const pass = editing ? portalForm.elements.password.value.trim() : c.portal.password;   // sin cambio: siempre la guardada
-  const btn = document.getElementById('publishBtn'), err = document.getElementById('portalError');
-  if (pass.length < 6) { err.textContent = 'La contraseña debe tener al menos 6 caracteres.'; err.style.display = 'block'; return; }
-  if (has && changingPass && pass !== c.portal.password &&
-      !confirm(`¿Cambiar la contraseña de ${c.name}? La anterior dejará de funcionar y tendrás que mandarle la nueva.`)) return;
-  btn.disabled = true; btn.textContent = 'Publicando…'; err.style.display = 'none';
-  try {
-    const posts = db.posts.filter(p=>p.client===c.id).map(({notes, ...p}) => p);   // sin notas internas
-    const plans = db.plans.filter(p=>p.client===c.id).map(({id, month, title, body}) => ({id, month, title, body}));
-    const ideas = db.settings.ideas?.url ? { url: db.settings.ideas.url, key: await Cal.hmacHex(db.settings.ideas.secret, 'client:' + c.portal.slug) } : null;
-    const box = await Cal.encrypt(pass, { client: { name: c.name, color: c.color, slug: c.portal.slug }, posts, plans, ideas, publishedAt: new Date().toISOString() });
-    await sitePut(`docs/c/${c.portal.slug}.json`, JSON.stringify(box), `Portal ${c.portal.slug}: actualización`);
-    c.portal.password = pass; c.portal.publishedAt = new Date().toISOString(); save();
-    openPortal(); toast('Portal publicado. Estará visible en ~1 minuto.');
-  } catch (ex) {
-    err.textContent = ex.auth ? 'Tu token no tiene permiso para escribir en el repo "cgchile". Agrégalo al token en GitHub.' : 'No se pudo publicar. Revisa tu conexión.';
-    err.style.display = 'block'; btn.disabled = false; btn.textContent = 'Reintentar';
-  }
-};
-taskForm.onsubmit = e => {
-  e.preventDefault();
-  const f = Object.fromEntries(new FormData(taskForm));
-  if(f.end < f.start) [f.start, f.end] = [f.end, f.start];
-  if(state.editing) Object.assign(db.tasks.find(t=>t.id===state.editing), f);
-  else db.tasks.push({id: Date.now(), ...f});
-  save(); taskModal.classList.remove('open'); render();
-};
-document.getElementById('deleteTask').onclick = () => {
-  if(!confirm('¿Eliminar esta tarea?')) return;
-  db.tasks = db.tasks.filter(t=>t.id!==state.editing); save(); taskModal.classList.remove('open'); render();
-};
-document.getElementById('addClient').onclick = () => { clientForm.reset(); clientModal.classList.add('open'); clientForm.elements.name.focus(); };
-clientForm.onsubmit = e => {
-  e.preventDefault();
-  const f = Object.fromEntries(new FormData(clientForm));
-  const c = {id:'c'+Date.now(), name:f.name.trim(), color:f.color};
-  db.clients.push(c); state.client = c.id; save(); clientModal.classList.remove('open'); render();
-};
-
-/* ---- Plan del mes (por cliente y mes) ---- */
-const planModal = document.getElementById('planModal'), planForm = document.getElementById('planForm');
-let editingPlan = null;
-function openPlan(){
-  const c = clientById(state.client), month = Cal.monthKey(state.cursor);
-  editingPlan = db.plans.find(p => p.client===c.id && p.month===month) || null;
-  document.getElementById('planTitle').textContent = `Plan · ${c.name} · ${Cal.monthName(month)}`;
-  planForm.elements.title.value = editingPlan?.title || '';
-  planForm.elements.body.value = editingPlan?.body || '';
-  document.getElementById('deletePlan').style.display = editingPlan ? '' : 'none';
-  planModal.classList.add('open'); planForm.elements.title.focus();
-}
-document.getElementById('planBtn').onclick = openPlan;
-planForm.onsubmit = e => {
-  e.preventDefault();
-  const f = Object.fromEntries(new FormData(planForm));
-  if (editingPlan) Object.assign(editingPlan, f);
-  else db.plans.push({ id: 'pl' + Date.now(), client: state.client, month: Cal.monthKey(state.cursor), ...f });
-  save(); planModal.classList.remove('open'); render();
-  toast('Plan guardado. Usa "Actualizar contenido" en el portal para que el cliente lo vea.');
-};
-document.getElementById('deletePlan').onclick = () => {
-  if (!editingPlan || !confirm('¿Eliminar el plan de este mes?')) return;
-  db.plans = db.plans.filter(p => p !== editingPlan); save(); planModal.classList.remove('open'); render();
-};
-
-/* ---- Ideas de clientes (Google Sheets vía Apps Script) ---- */
-const ideasModal = document.getElementById('ideasModal');
-const ideasCfg = () => db.settings.ideas || null;
-function ensureSecret(){
-  db.settings.ideas ||= { url: '', secret: Array.from(crypto.getRandomValues(new Uint8Array(24)), b => b.toString(16).padStart(2,'0')).join('') };
-  return db.settings.ideas;
-}
-async function fetchIdeas(){
-  const cfg = ideasCfg(); if (!cfg?.url) return null;
-  const admin = await Cal.hmacHex(cfg.secret, 'admin');
-  const res = await fetch(`${cfg.url}?admin=${admin}`, { cache: 'no-store' });
-  const j = await res.json(); if (!j.ok) throw new Error(j.error || 'error');
-  return j.ideas;
-}
-async function openIdeas(){
-  const cfg = ideasCfg(), setup = document.getElementById('ideasSetup'), list = document.getElementById('ideasList');
-  document.getElementById('ideasErr').style.display = 'none';
-  ideasModal.classList.add('open');
-  if (!cfg?.url) { setup.style.display = ''; list.innerHTML = ''; document.getElementById('ideasTitle').textContent = 'Conectar ideas de clientes'; return; }
-  setup.style.display = 'none';
-  const c = state.client==='all' ? null : clientById(state.client);
-  document.getElementById('ideasTitle').textContent = c ? `Ideas · ${c.name}` : 'Ideas de clientes';
-  list.innerHTML = '<p style="color:var(--text2)">Cargando…</p>';
-  try {
-    const slugOf = Object.fromEntries(db.clients.filter(x=>x.portal).map(x => [x.portal.slug, x]));
-    let ideas = (await fetchIdeas()).filter(i => !c || i.client === c.portal?.slug).reverse();
-    list.innerHTML = (ideas.length ? ideas.map(i => {
-      const cl = slugOf[i.client];
-      return `<div style="background:#f5f5f7;border-radius:12px;padding:12px 14px;margin-bottom:8px;border-left:4px solid ${cl?.color || '#8e8e93'}">
-        <div style="font-size:12px;color:var(--text2);margin-bottom:4px">${esc(cl?.name || i.client)} · para ${esc(i.month ? Cal.monthName(String(i.month)) : '—')} · ${new Date(i.date).toLocaleDateString('es-CL',{day:'numeric',month:'short'})}${i.name ? ' · ' + esc(i.name) : ''}</div>
-        <div style="white-space:pre-wrap;line-height:1.45">${esc(i.idea)}</div></div>`; }).join('')
-      : '<p style="color:var(--text2)">Todavía no hay ideas.</p>')
-      + `<div class="actions"><button type="button" class="btn ghost left" id="reconfIdeas">Configurar Google Sheets</button><button type="button" class="btn" data-close>Cerrar</button></div>`;
-    list.querySelector('[data-close]').onclick = () => ideasModal.classList.remove('open');
-    document.getElementById('reconfIdeas').onclick = () => { document.getElementById('ideasUrl').value = cfg.url; setup.style.display = ''; list.innerHTML = ''; };
-  } catch {
-    list.innerHTML = '<p style="color:#ff3b30">No se pudieron cargar las ideas. Revisa la configuración.</p>';
-    setup.style.display = ''; document.getElementById('ideasUrl').value = cfg.url;
-  }
-}
-document.getElementById('ideasBtn').onclick = openIdeas;
-document.getElementById('copyScript').onclick = async () => {
-  const cfg = ensureSecret(); save();
-  const code = await (await fetch('../assets/ideas-apps-script.js', { cache: 'no-store' })).text();
-  await navigator.clipboard.writeText(code.replace('__SECRET__', cfg.secret));
-  toast('Código copiado. Pégalo en Apps Script.');
-};
-document.getElementById('saveIdeas').onclick = async () => {
-  const url = document.getElementById('ideasUrl').value.trim(), err = document.getElementById('ideasErr');
-  err.style.display = 'none';
-  if (!/^https:\/\/script\.google(usercontent)?\.com\/.+\/exec$/.test(url)) { err.textContent = 'La URL debe ser de script.google.com y terminar en /exec.'; err.style.display = 'block'; return; }
-  const cfg = ensureSecret(), prev = cfg.url; cfg.url = url;
-  try { await fetchIdeas(); save(); toast('Google Sheets conectado. Actualiza el portal de cada cliente para activar las ideas.'); openIdeas(); }
-  catch { cfg.url = prev; err.textContent = 'No respondió bien. Revisa que pegaste el código con tu clave (botón "Copiar código"), que implementaste como "Aplicación web" con acceso "Cualquier usuario" y que la URL es la correcta.'; err.style.display = 'block'; }
-};
-
-// Conectar / desconectar GitHub en este dispositivo
-const connectModal = document.getElementById('connectModal'), connectForm = document.getElementById('connectForm');
-document.getElementById('repoName').textContent = `${GH.owner}/${GH.repo}`;
-document.getElementById('tokenLink').href = 'https://github.com/settings/personal-access-tokens/new';
-function openConnect(){ document.getElementById('connectError').style.display = 'none'; connectForm.reset(); connectModal.classList.add('open'); connectForm.elements.token.focus(); }
-connectForm.onsubmit = async e => {
-  e.preventDefault();
-  const prev = getToken();
-  localStorage.setItem(TOKEN_KEY, connectForm.elements.token.value.trim());
-  try {
-    await readRemote();                                   // valida que el token vea el repo
-    connectModal.classList.remove('open'); setSync('loading'); pull();
-  } catch (err) {
-    prev ? localStorage.setItem(TOKEN_KEY, prev) : localStorage.removeItem(TOKEN_KEY);
-    const el = document.getElementById('connectError');
-    el.textContent = err.auth ? 'El token no tiene acceso a ese repositorio.' : 'No se pudo conectar. Revisa tu internet.';
-    el.style.display = 'block';
-  }
-};
-document.getElementById('disconnect').onclick = () => {
-  if (!confirm('¿Desconectar este dispositivo? Se borrará el token y la copia local.')) return;
-  localStorage.removeItem(TOKEN_KEY); localStorage.removeItem(KEY); location.reload();
-};
-
-render();
-if (getToken()) { setSync('loading'); pull(); }
-else { setSync('auth'); openConnect(); }
-</script>
+<script src="../assets/store.js"></script>
+<script type="module" src="app.js"></script>
 </body>
 </html>

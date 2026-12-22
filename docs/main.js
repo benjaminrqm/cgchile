@@ -7,6 +7,7 @@ const toggle = document.getElementById('navToggle');
 toggle.addEventListener('click', () => {
   const open = nav.classList.toggle('open');
   toggle.setAttribute('aria-expanded', open);
+  toggle.setAttribute('aria-label', open ? 'Cerrar menú' : 'Abrir menú');
 });
 document.querySelectorAll('#navLinks a').forEach(a =>
   a.addEventListener('click', () => {
@@ -15,16 +16,9 @@ document.querySelectorAll('#navLinks a').forEach(a =>
   })
 );
 
-// Aparición suave al hacer scroll
-const io = new IntersectionObserver(entries => {
-  entries.forEach(e => {
-    if (e.isIntersecting) {
-      e.target.classList.add('visible');
-      io.unobserve(e.target);
-    }
-  });
-}, { threshold: 0.15 });
-document.querySelectorAll('.reveal').forEach(el => io.observe(el));
+// Línea bajo el menú al bajar
+const line = () => nav.classList.toggle('down', scrollY > 8);
+addEventListener('scroll', line, { passive: true }); line();
 
 // Frase "Sobre mí": las palabras se iluminan según el scroll
 if (document.getElementById('statement')) {
@@ -61,7 +55,7 @@ if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
   const DXC = 643.5, DXG = -94.4, DYG = 8.9;     // cuánto viajan C y G hasta formar el CG
   const RX = 350, WX = 1214;                      // bordes contra los que se comprimen "reator" y "rowth"
   const CY = 985;                                  // centro vertical del logo
-  const ZOOM = 1.75;
+  const ZOOM = 3.1;
   const clamp = x => Math.min(1, Math.max(0, x));
   const ease = t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
   const seg = (t, a, b) => clamp((t - a) / (b - a));
@@ -99,14 +93,13 @@ if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
   requestAnimationFrame(tick);
   // reproducir de nuevo al tocar el logo
   $('mark').addEventListener('click', () => { t0 = null; requestAnimationFrame(tick); });
-  window.__markFrame = frame;   // para revisar fotogramas
 })();
 
 // Carrusel de clientes: avanza solo hacia el lado, se pausa al pasar el mouse o tocarlo
 (function () {
   const track = document.getElementById('clientsTrack');
   if (!track) return;
-  const step = () => track.querySelector('.client').getBoundingClientRect().width + 16;
+  const step = () => track.querySelector('.client').getBoundingClientRect().width + 22;
   const atEnd = () => track.scrollLeft + track.clientWidth >= track.scrollWidth - 4;
   const go = dir => {
     if (dir > 0 && atEnd()) track.scrollTo({ left: 0 });
@@ -115,9 +108,9 @@ if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
   };
   document.getElementById('clientsPrev').addEventListener('click', () => { go(-1); restart(); });
   document.getElementById('clientsNext').addEventListener('click', () => { go(1); restart(); });
-  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   let timer = null, paused = false;
-  const restart = () => { clearInterval(timer); timer = setInterval(() => { if (!paused && !document.hidden) go(1); }, 4000); };
+  const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const restart = () => { clearInterval(timer); if (!calm) timer = setInterval(() => { if (!paused && !document.hidden) go(1); }, 4000); };
   ['mouseenter', 'touchstart', 'focusin'].forEach(e => track.addEventListener(e, () => paused = true, { passive: true }));
   ['mouseleave', 'touchend', 'focusout'].forEach(e => track.addEventListener(e, () => paused = false, { passive: true }));
   restart();

@@ -1,0 +1,20 @@
+/* Vistas del portal: calendario, contenido, plan e ideas */
+.boot{height:100dvh;display:grid;place-items:center;color:var(--text2)}
+.com{display:none;height:100dvh} .com.on{display:block}
+.vw{flex:1;display:flex;flex-direction:column;min-height:0}
+.head2{display:flex;align-items:center;gap:10px 16px;flex-wrap:wrap;padding:26px 32px 16px} .head2 h1{font-size:30px;letter-spacing:-.025em;line-height:1.1;font-weight:700} .head2 h1 .g{color:var(--green);font-size:1.14em} .head2 .sp{margin-left:auto}
+.nv{display:inline-flex;gap:2px;align-items:center} .nv button{border:0;background:none;width:34px;height:34px;display:grid;place-items:center;border-radius:var(--r)} .nv button:hover{background:var(--paper-2)} .nv .ico{width:15px;height:15px} .nv .hoy{width:auto;padding:0 12px;border:1px solid var(--line2);font-weight:500;font-size:14px}
+.legend{padding:0 32px 14px;border-bottom:0;font-size:13.5px;gap:4px 16px} .cal-wrap{border-top:1px solid var(--ink)}
+.chip{border-radius:3px} .chip .ok{line-height:1}
+.list{padding:0 32px 60px;max-width:860px;width:100%} .list h4{font-size:15px;font-weight:600;margin:24px 0 4px;color:var(--text2)} .list h4::first-letter{text-transform:uppercase} .list h4.today{color:var(--green)}
+.li{display:grid;grid-template-columns:24px minmax(0,1fr) auto;gap:4px 12px;align-items:center;width:100%;border:0;border-bottom:1px solid var(--line);background:none;text-align:left;padding:13px 4px} .li:hover{background:var(--paper-2)} .li .ico{width:19px;height:19px} .li b{font-weight:600;display:block} .li small{color:var(--text2);font-size:13.5px} .li .st{font-size:13.5px;color:var(--text2);display:flex;align-items:center;gap:7px;white-space:nowrap}
+.flt{display:flex;gap:8px;flex-wrap:wrap;padding:0 32px 14px} .flt .in{width:auto;padding:8px 11px;font-size:15px} .flt input.in{flex:1 1 230px}
+.tw{padding:0 32px 60px;overflow-x:auto} .tw .d-t th button{white-space:nowrap}
+.pgrid{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(300px,1fr);gap:54px;padding:6px 32px 60px;max-width:1180px} .pgrid h2{font-size:21px;letter-spacing:-.018em;margin-bottom:12px}
+.plan-body{font-size:16.5px;line-height:1.55} .plan-body h5{font-size:17px;color:var(--ink);margin:24px 0 6px;letter-spacing:-.01em} .plan-body h5:first-child{margin-top:0} .plan-body li{margin-bottom:6px} .plan-body p,.plan-body ul{line-height:1.55;margin-bottom:10px}
+.idea{background:var(--paper-2);border-radius:6px;padding:22px} .idea p{margin-bottom:16px;color:var(--text2)} .idea .btn{width:100%} .idea .msg{font-size:14px;margin-top:10px;min-height:20px} .sent div{border-top:1px solid var(--line);padding:12px 0;white-space:pre-wrap} .sent small{display:block;color:var(--text2);margin-top:3px}
+.det{display:flex;gap:12px;align-items:flex-start} .det>div{flex:1;min-width:0} .det h2{font-size:24px;letter-spacing:-.02em;line-height:1.2;margin:6px 0 12px} .det .k{color:var(--text2);font-size:14.5px;display:flex;gap:8px;align-items:center;flex-wrap:wrap} .det .k .ico{width:17px;height:17px}
+.copy{white-space:pre-wrap;line-height:1.55;background:var(--paper-2);border-radius:4px;padding:16px 18px;font-size:16px;margin-top:4px}
+.mg{display:grid;grid-template-columns:repeat(4,1fr);border:1px solid var(--line);border-radius:6px;margin:18px 0 8px;overflow:hidden} .mg div{padding:12px 14px;border-right:1px solid var(--line);border-bottom:1px solid var(--line);margin:0 -1px -1px 0} .mg b{display:block;font-size:19px;letter-spacing:-.015em} .mg span{font-size:13.5px;color:var(--text2)} .vsm{font-size:15px;margin-top:12px}
+@media (max-width:900px){.pgrid{grid-template-columns:minmax(0,1fr);gap:34px}}
+@media (max-width:640px){.head2{padding:18px 16px 12px} .head2 h1{font-size:25px} .head2 .sp{margin-left:0} .legend{display:none} .list,.tw,.pgrid{padding-left:16px;padding-right:16px} .flt{padding:0 16px 12px} .flt .in{flex:1 1 40%} .flt input.in{flex:1 1 100%} .mg{grid-template-columns:1fr 1fr} .li .st{grid-column:2} }

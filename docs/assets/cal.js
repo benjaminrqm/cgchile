@@ -2,25 +2,27 @@
    Estilo iCloud Calendar: vistas Mes y Semana, "Hoy", flechas, píldoras de color. */
 (function (global) {
   const TYPES = [
-    { id: 'post',     name: 'Post',     color: '#0a84ff' },
-    { id: 'carrusel', name: 'Carrusel', color: '#af52de' },
-    { id: 'historia', name: 'Historia', color: '#ff9f0a' },
-    { id: 'reel',     name: 'Reel',     color: '#ff2d55' },
-    { id: 'otro',     name: 'Otro',     color: '#8e8e93' },
+    { id: 'reel',     name: 'Reel',     color: '#1E7A57' },
+    { id: 'carrusel', name: 'Carrusel', color: '#C98A1B' },
+    { id: 'post',     name: 'Post',     color: '#4A72B8' },
+    { id: 'historia', name: 'Historia', color: '#B8512B' },
+    { id: 'otro',     name: 'Otro',     color: '#7A776F' },
   ];
   const PSTATUS = [
-    { id: 'idea',       name: 'Idea',          color: '#aeaeb2' },
-    { id: 'redaccion',  name: 'Redacción',     color: '#ffcc00' },
-    { id: 'diseno',     name: 'Diseño',        color: '#bf5af2' },
-    { id: 'aprobacion', name: 'Para aprobar',  color: '#ff9f0a' },
-    { id: 'aprobado',   name: 'Aprobado',      color: '#30d158' },
-    { id: 'publicado',  name: 'Publicado',     color: '#0071e3' },
+    { id: 'idea',       name: 'Idea',          color: '#B5B1A6' },
+    { id: 'redaccion',  name: 'Redacción',     color: '#D9B44A' },
+    { id: 'diseno',     name: 'Diseño',        color: '#8C6BB1' },
+    { id: 'aprobacion', name: 'Para aprobar',  color: '#D9702B' },
+    { id: 'aprobado',   name: 'Aprobado',      color: '#58A67F' },
+    { id: 'publicado',  name: 'Publicado',     color: '#1B1B1B' },
   ];
   // Indicador de estado: punto de color (sin emojis)
   PSTATUS.forEach(s => { s.icon = `<span class="sdot" style="background:${s.color}"></span>`; });
   const typeOf = id => TYPES.find(t => t.id === id) || TYPES[4];
   const statusOf = id => PSTATUS.find(s => s.id === id) || PSTATUS[0];
-  const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  // Un color solo puede ser un color: evita que un dato mal formado inyecte estilos o HTML
+  const color = c => /^#[0-9a-f]{6}$/i.test(c || '') ? c : '#7A776F';
   const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
   const startOfWeek = d => { const x = new Date(d); x.setHours(0, 0, 0, 0); return addDays(x, -((x.getDay() + 6) % 7)); };
@@ -33,7 +35,7 @@
 
   function chip(p, opts) {
     const t = typeOf(p.type), s = statusOf(p.status);
-    const border = opts.clientColor ? `box-shadow:inset 3px 0 0 ${opts.clientColor(p.client)};` : '';
+    const border = opts.clientColor ? `box-shadow:inset 3px 0 0 ${color(opts.clientColor(p.client))};` : '';
     return `<div class="chip" data-post="${esc(p.id)}" title="${esc(t.name)} · ${esc(p.title)} · ${esc(s.name)}"
       style="background:${tint(t.color, .16)};color:${darken(t.color)};${border}">
       ${p.time ? `<span class="tm">${esc(p.time)}</span>` : ''}
@@ -76,7 +78,7 @@
         <div class="whead">${DOW[i]} <b>${d.getDate()}</b></div>
         <div class="wbody" data-date="${k}">
           ${list.map(p => { const t = typeOf(p.type), s = statusOf(p.status);
-            return `<div class="wcard" data-post="${esc(p.id)}" style="background:${tint(t.color, .13)};border-color:${opts.clientColor ? opts.clientColor(p.client) : t.color}">
+            return `<div class="wcard" data-post="${esc(p.id)}" style="background:${tint(t.color, .13)};border-color:${opts.clientColor ? color(opts.clientColor(p.client)) : t.color}">
               <div class="k"><span>${p.time ? esc(p.time) + ' · ' : ''}${esc(t.name)}${p.code ? ' · ' + esc(p.code) : ''}</span><span title="${esc(s.name)}">${s.icon}</span></div>
               <div class="t">${esc(p.title)}</div>
               ${p.tag ? `<div class="k">${esc(p.tag)}</div>` : ''}
@@ -106,10 +108,10 @@
   }
 
   const legendHTML = () => TYPES.map(t => `<span><span class="dot" style="background:${t.color}"></span>${t.name}</span>`).join('')
-    + `<span style="margin-left:8px">${PSTATUS.map(s => `${s.icon} ${s.name}`).join(' · ')}</span>`;
+    + PSTATUS.map((s, i) => `<span${i ? '' : ' style="margin-left:12px"'}>${s.icon}${s.name}</span>`).join('');
 
   /* ---- Cifrado del portal: AES-GCM 256 con clave derivada de la contraseña (PBKDF2-SHA256) ---- */
-  const ITER = 310000;
+  const ITER = 600000;   // recomendación OWASP para PBKDF2-SHA256; los portales ya publicados siguen abriendo con su valor anterior
   const toB64 = bytes => { let s = ''; bytes.forEach(b => s += String.fromCharCode(b)); return btoa(s); };
   const fromB64 = b64 => Uint8Array.from(atob(b64), c => c.charCodeAt(0));
   async function deriveKey(password, salt, iter) {
@@ -154,6 +156,6 @@
     return Array.from(sig, b => b.toString(16).padStart(2, '0')).join('');
   }
 
-  global.Cal = { TYPES, PSTATUS, typeOf, statusOf, monthHTML, weekHTML, title, move, legendHTML, iso, esc, encrypt, decrypt,
+  global.Cal = { TYPES, PSTATUS, typeOf, statusOf, color, monthHTML, weekHTML, title, move, legendHTML, iso, esc, encrypt, decrypt,
                  md, monthKey, monthName, nextMonthKey, hmacHex };
 })(window);

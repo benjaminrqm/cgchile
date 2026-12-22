@@ -1,0 +1,47 @@
+body{background:var(--ink);overflow:hidden}
+.duo{--a:50%;position:relative;display:grid;grid-template-columns:var(--a) minmax(0,1fr);height:100dvh;transition:grid-template-columns .55s var(--ease)}
+.duo[data-side=founder]{--a:62%} .duo[data-side=cliente]{--a:38%}
+.duo[data-step=area]{--a:50%}
+.half{position:relative;min-width:0;overflow:hidden;display:flex;flex-direction:column}
+.half--a{background:var(--ink);color:#F3F1EC;--ico-c:#F3F1EC;--ico-g:#7CC3A4}
+.half--b{background:#fff;color:var(--ink)}
+.half__pick{position:absolute;inset:0;border:0;background:none;color:inherit;text-align:left;padding:0 clamp(18px,4vw,64px) clamp(34px,7vh,72px);display:flex;flex-direction:column;justify-content:flex-end;transition:background .2s;text-decoration:none}
+.half--b .half__pick{text-align:left}
+.half--a .half__pick:hover{background:#262625} .half--b .half__pick:hover{background:var(--paper-2)}
+.half__pick:focus-visible{box-shadow:inset 0 0 0 4px var(--leaf)}
+.half__t{font-size:clamp(34px,5.4vw,76px);line-height:1;font-weight:700;letter-spacing:-.035em}
+.half__t.g{font-weight:400;font-size:clamp(39px,6.2vw,88px);letter-spacing:-.015em;color:var(--green);line-height:.92}
+.half__d{font-size:clamp(14px,1.35vw,18px);line-height:1.4;margin-top:14px;max-width:32ch;min-height:4.2em;color:#BDBAB2} .half--b .half__d{color:var(--text2)}
+
+/* La marca va montada en la unión: la C del lado founder, la G del lado cliente */
+.duo__mark{position:absolute;z-index:3;left:var(--a);top:39%;width:min(46vw,560px,72vh);transform:translate(-46.6%,-50%);pointer-events:none;transition:left .55s var(--ease),width .55s var(--ease),top .55s var(--ease),opacity .25s;overflow:visible}
+.mC{fill:#F3F1EC} .mG{fill:var(--green)}
+.duo:not([data-step=quien]) .duo__mark{width:clamp(96px,11vw,150px);top:clamp(62px,11vh,110px)}
+.duo__home{position:absolute;z-index:4;left:clamp(18px,4vw,64px);top:clamp(20px,4vh,40px);display:flex;align-items:center;gap:8px;color:#D9D6CE;text-decoration:none;font-size:14.5px;font-weight:500} .duo__home:hover{color:#fff} .duo__home .ico{width:14px;height:14px}
+
+.half__body{position:relative;z-index:2;margin:auto;width:min(400px,100%);padding:clamp(150px,24vh,210px) 20px 40px;overflow:auto;max-height:100%}
+.half__body h1{font-size:32px;line-height:1.08;letter-spacing:-.025em;margin-bottom:8px} .half__body h1.g{font-size:42px;letter-spacing:-.01em;color:var(--green);line-height:1}
+.half__body>p,.half__body form>p{color:var(--text2);margin-bottom:22px;font-size:15.5px}
+.half--a .half__body>p,.half--a .half__body form>p,.half--a .chk,.half--a .f small{color:#BDBAB2}
+.half--a .in,.half--a .f input{background:#2A2A29;border-color:#565450;color:#fff;--ico-c:#BDBAB2} .half--a .f input:hover{border-color:#8E8B84} .half--a .f input:focus{border-color:#7CC3A4;box-shadow:0 0 0 3px rgba(124,195,164,.3)}
+.half--a .pw button{--ico-c:#BDBAB2;--ico-g:#7CC3A4} .half--a .btn{background:#F3F1EC;color:var(--ink);--ico-g:var(--leaf)} .half--a .btn:hover{background:#fff}
+.half--a .link{color:#A5D8C1} .half--a .err{color:#F2A797} .half__body .btn{width:100%;padding:13px 18px;font-size:16px}
+.more{display:flex;justify-content:space-between;gap:12px;margin-top:18px;flex-wrap:wrap}
+.meter{display:flex;gap:4px;margin-top:8px} .meter i{height:4px;flex:1;background:#4A4945;border-radius:1px} .meter[data-l="0"] i:nth-child(1){background:#E2725B} .meter[data-l="1"] i:nth-child(-n+2){background:#E0B04A} .meter[data-l="2"] i{background:#7CC3A4}
+
+/* Segundo paso: las mismas dos mitades, ahora Marketing y Comercial */
+.duo[data-step=area] .half__pick{justify-content:flex-end}
+.half__pick .ico{width:clamp(76px,11vw,148px);height:clamp(76px,11vw,148px);margin-bottom:clamp(18px,3vh,34px)}
+.half__pick[aria-disabled=true]{cursor:default} .half__pick[aria-disabled=true]:hover{background:none} .half__pick[aria-disabled=true] .ico,.half__pick[aria-disabled=true] .half__t{opacity:.35}
+.duo__who{position:absolute;z-index:4;right:clamp(18px,4vw,64px);top:clamp(20px,4vh,40px);display:flex;align-items:center;gap:16px;font-size:14.5px} .duo__who b{font-weight:600}
+@media (max-width:760px){
+  .duo[data-side=founder][data-step=entrar]{--a:calc(100% - 40px)} .duo[data-side=cliente][data-step=entrar]{--a:40px}
+  .duo[data-step=entrar] .duo__mark{opacity:0}
+  .duo[data-side=cliente][data-step=entrar] .duo__home{display:none}
+  .duo[data-step=entrar] .half__pick{padding:0;justify-content:center;align-items:center} .duo[data-step=entrar] .half__pick .half__d{display:none}
+  .duo[data-step=entrar] .half__pick .half__t{writing-mode:vertical-rl;font-size:19px;letter-spacing:0} .duo[data-step=entrar] .half__pick .half__t.g{font-size:23px}
+  .half__body{padding-top:92px} .half__d{min-height:7em;margin-top:10px}
+  .duo__who{flex-direction:column;align-items:flex-end;gap:5px;max-width:46vw;text-align:right;line-height:1.25}
+  .duo[data-step=area] .duo__mark{top:33%;width:120px}
+}
+@media (max-height:620px) and (min-width:761px){.half__body{padding-top:116px} .half__d{min-height:0}}

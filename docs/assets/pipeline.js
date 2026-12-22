@@ -1,6 +1,8 @@
 /* Portal cliente · sección Comercial: pipeline de oportunidades editable por el equipo.
    Los datos viven en una planilla de Google (Apps Script, ver apps-script/pipeline-comercial.gs).
-   Con url "mock" guarda en este navegador (solo para pruebas). */
+   Con url "mock" guarda en este navegador (solo para pruebas).
+   La clave comercial nunca queda en texto plano: si el script entrega una sesión temporal se guarda esa sesión,
+   y si no, la clave se guarda cifrada con la llave de este dispositivo (ver secure.js). */
 (function (global) {
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const clp = n => n == null || n === '' || isNaN(n) ? '—' : '$' + Math.round(Number(n)).toLocaleString('es-CL');
@@ -53,9 +55,10 @@
       const put = x => localStorage.setItem(K, JSON.stringify(x));
       return async (action, body) => {
         await new Promise(r => setTimeout(r, 150));
-        if (body.clave !== CL) return { ok: false, error: 'clave' };
+        if (body.clave !== CL && body.token !== 'sesion-demo') return { ok: false, error: 'clave' };
+        if (action === 'login') return { ok: true, token: 'sesion-demo', role: 'admin' };
         const x = db(), now = new Date().toISOString();
-        if (action === 'load') return { ok: true, ...x };
+        if (action === 'load') return { ok: true, role: 'admin', ...x };
         if (action === 'saveOp') {
           const o = { ...body.op }; let i = x.ops.findIndex(z => z.n == o.n);
           if (o.n && i < 0) return { ok: false, error: 'gone' };
@@ -108,11 +111,12 @@
   function mount(root, opts) {
     const api = makeApi(opts.url, opts.slug);
     const CK = 'cg-com-' + opts.slug, NK = 'cg-com-name-' + opts.slug;
-    const S = { clave: localStorage.getItem(CK) || '', who: localStorage.getItem(NK) || '', ops: [], log: [], cfg: DEFAULT_CONFIG,
+    const S = { clave: '', tok: '', who: localStorage.getItem(NK) || '', ops: [], log: [], cfg: DEFAULT_CONFIG,
                 tab: 'resumen', f: { q: '', etapa: 'activas', unidad: '', resp: '', alerta: false }, sort: { k: 'alerta', dir: 1 }, busy: false };
+    const auth = () => S.tok ? { token: S.tok } : { clave: S.clave }, DAY = 864e5;
     const call = async (action, body = {}) => {
-      const j = await api(action, { clave: S.clave, who: S.who, ...body });
-      if (!j.ok && j.error === 'clave') { localStorage.removeItem(CK); S.clave = ''; unlock('La clave comercial cambió o no es correcta.'); throw new Error('clave'); }
+      const j = await api(action, { ...auth(), who: S.who, ...body });
+      if (!j.ok && (j.error === 'clave' || j.error === 'sesion')) { Secure.del(CK); const was = S.tok; S.clave = S.tok = ''; unlock(was ? 'Tu sesión venció. Entra de nuevo.' : 'La clave comercial cambió o no es correcta.'); throw new Error('clave'); }
       return j;
     };
     const C = o => calc(o, S);
@@ -124,34 +128,37 @@
     /* ---- Acceso comercial ---- */
     function unlock(err) {
       root.innerHTML = `<div class="gate"><form id="plGate">
-        <img class="brand-gate" src="../assets/brand/creator-growth-negro.png" alt="Creator Growth">
-        <h1>Comercial</h1>
-        <p>Pipeline de oportunidades de ${esc(opts.clientName)}. Ingresa tu nombre y la clave del área comercial (o la de administrador).</p>
-        <span class="flabel">Tu nombre</span>
-        <input type="text" name="who" placeholder="Nombre y apellido" autocomplete="name" value="${esc(S.who)}" required maxlength="80">
-        <span class="flabel">Clave comercial</span>
-        <input type="password" name="clave" placeholder="Clave comercial o de administrador" autocomplete="current-password" required>
-        <div class="err">${esc(err || '')}</div>
-        <label><input type="checkbox" name="remember" checked> Recordar en este dispositivo</label>
+        <a class="gate__back" href="#" id="plBack">${Ico('izq')}Volver</a>
+        ${Ico('comercial', 'gate__ico')}
+        <h1 class="g">Comercial</h1>
+        <p>Oportunidades de ${esc(opts.clientName)}. Esta área tiene su propia clave, distinta a la del portal.</p>
+        <label class="f"><span>Tu nombre</span><input name="who" autocomplete="name" value="${esc(S.who)}" required maxlength="80"></label>
+        <label class="f"><span>Clave comercial o de administrador</span><input type="password" name="clave" autocomplete="current-password" required></label>
+        <label class="chk"><input type="checkbox" name="remember"> Recordar en este dispositivo por 7 días</label>
+        <div class="err" role="alert">${esc(err || '')}</div>
         <button class="btn" type="submit">Entrar a Comercial</button>
-        <button class="pl-link" type="button" id="plBack">Volver</button>
       </form></div>`;
-      const f = root.querySelector('#plGate');
-      root.querySelector('#plBack').onclick = () => opts.onBack();
+      const f = root.querySelector('#plGate'), t = Secure.throttle('com-' + opts.slug);
+      root.querySelector('#plBack').onclick = e => { e.preventDefault(); opts.onBack(); };
       (S.who ? f.elements.clave : f.elements.who).focus();
       f.onsubmit = async e => {
         e.preventDefault();
-        const btn = f.querySelector('.btn'), errEl = f.querySelector('.err');
+        const btn = f.querySelector('.btn'), errEl = f.querySelector('.err'), sec = t.wait();
+        if (sec) { errEl.textContent = `Demasiados intentos. Prueba de nuevo en ${sec > 90 ? Math.ceil(sec / 60) + ' minutos' : sec + ' segundos'}.`; return; }
         btn.disabled = true; btn.textContent = 'Entrando…'; errEl.textContent = '';
-        S.who = f.elements.who.value.trim(); S.clave = f.elements.clave.value.trim();
+        S.who = f.elements.who.value.trim(); S.clave = f.elements.clave.value.trim(); S.tok = '';
         try {
-          const j = await api('load', { clave: S.clave, who: S.who });
+          const l = await api('login', { clave: S.clave, who: S.who });        // versión 3 del script: entrega una sesión que vence
+          if (l.ok && l.token) { S.tok = l.token; S.clave = ''; }
+          else if (l.error === 'clave' || l.error === 'bloqueado') throw new Error(l.error);
+          const j = await api('load', { ...auth(), who: S.who });
           if (!j.ok) throw new Error(j.error);
-          localStorage.setItem(NK, S.who);
-          if (f.elements.remember.checked) localStorage.setItem(CK, S.clave);
+          t.ok(); localStorage.setItem(NK, S.who);
+          await Secure.put(CK, S.tok ? { tok: S.tok } : { clave: S.clave }, { ttl: f.elements.remember.checked ? 7 * DAY : DAY / 2, session: !f.elements.remember.checked });
           take(j); shell();
         } catch (ex) {
-          errEl.textContent = ex.message === 'clave' ? 'Clave comercial incorrecta.' : 'No se pudo conectar. Revisa tu internet e intenta de nuevo.';
+          if (ex.message === 'clave') t.fail();
+          errEl.textContent = { clave: 'Clave comercial incorrecta.', bloqueado: 'El acceso se bloqueó por varios intentos fallidos. Prueba en 15 minutos.' }[ex.message] || 'No se pudo conectar. Revisa tu internet e intenta de nuevo.';
           btn.disabled = false; btn.textContent = 'Entrar a Comercial';
         }
       };
@@ -159,7 +166,7 @@
     function take(j) {
       S.ops = j.ops || []; S.log = j.log || [];
       S.cfg = Object.assign({}, DEFAULT_CONFIG, j.config || {});
-      S.sheetUrl = j.sheetUrl || '';
+      S.sheetUrl = /^https:\/\/docs\.google\.com\//.test(j.sheetUrl || '') ? j.sheetUrl : '';
       S.role = j.role || 'equipo'; S.access = j.access || null;
       if (S.tab === 'ajustes' && S.role !== 'admin') S.tab = 'resumen';
       S.loadedAt = new Date();
@@ -172,26 +179,27 @@
 
     /* ---- Estructura ---- */
     function shell() {
-      root.innerHTML = `<div class="pl">
-        <div class="head">
-          <div class="who"><img class="brand" src="../assets/brand/creator-growth-negro.png" alt="Creator Growth"><span class="sep"></span><span class="dot" style="background:${esc(opts.color || '#1F5C45')}"></span><span>${esc(opts.clientName)}</span> <small>· Comercial</small></div>
-          ${S.role === 'admin' ? '<button class="pl-switch pl-admin" id="plAdmin" title="Equipo, accesos y parámetros">⚙ Admin</button>' : ''}
-          <button class="pl-switch" id="plMkt">Ir a Marketing</button>
-          <button class="out" id="plOut">Salir</button>
-        </div>
-        <div class="pl-bar">
-          <div class="seg" id="plTabs">
-            <button data-tab="resumen">Resumen</button><button data-tab="ops">Oportunidades</button><button data-tab="log">Bitácora</button>
+      root.innerHTML = `<div class="app on">
+        <header class="topbar"><img src="../assets/brand/creator-growth-negro.png" alt="Creator Growth"><b>${esc(opts.clientName)}</b></header>
+        <aside class="rail">
+          <a class="rail__brand" href="../"><img src="../assets/brand/creator-growth-negro.png" alt="Creator Growth"></a>
+          <div class="rail__who"><b><span class="dot" style="background:${Cal.color(opts.color)}"></span>${esc(opts.clientName)}</b><small>Comercial, como ${esc(S.who)}</small></div>
+          <nav id="plTabs" style="display:contents">
+            <button class="nav" data-tab="resumen">${Ico('resultados')}Resumen</button><button class="nav" data-tab="ops">${Ico('comercial')}Oportunidades</button><button class="nav" data-tab="log">${Ico('contenido')}Bitácora</button>
+            ${S.role === 'admin' ? `<button class="nav" data-tab="ajustes" id="plAdmin">${Ico('ajustes')}Equipo y metas</button>` : ''}
+          </nav>
+          <div class="rail__end"><button class="nav" id="plMkt">${Ico('marketing')}Marketing</button><button class="nav" id="plOut">${Ico('salir')}Salir</button></div>
+        </aside>
+        <div class="main">
+          <div class="pl-bar"><h1 id="plTitle"></h1>
+            <div class="pl-actions"><a class="pl-ghost" id="plSheetBtn" target="_blank" rel="noopener noreferrer" ${S.sheetUrl ? '' : 'hidden'} href="${esc(S.sheetUrl || '#')}" title="Los mismos datos, en la planilla de Google">${Ico('planilla')}Planilla</a><button class="pl-ghost" id="plReload" title="Traer los últimos cambios del equipo">${Ico('actualizar')}Actualizar</button><button class="btn sm" id="plNew">${Ico('mas')}Nueva oportunidad</button></div>
           </div>
-          <div class="pl-actions"><a class="pl-ghost pl-sheetbtn" id="plSheetBtn" target="_blank" rel="noopener" ${S.sheetUrl ? '' : 'hidden'} href="${esc(S.sheetUrl || '#')}" title="Abrir la misma información en la planilla de Google (Excel en la web)">Abrir en planilla ↗</a><button class="pl-ghost" id="plReload" title="Traer los últimos cambios del equipo">Actualizar</button><button class="btn sm" id="plNew">+ Nueva oportunidad</button></div>
+          <div class="pl-main" id="plMain"></div>
         </div>
-        <div class="pl-main" id="plMain"></div>
-        <div class="foot">Pipeline comercial 2027 · portal y planilla muestran los mismos datos: trabaja donde te acomode · <span id="plWho"></span></div>
       </div>
       <div class="modal" id="plModal"><div class="sheet pl-sheet" id="plSheet"></div></div>`;
       root.querySelector('#plMkt').onclick = () => opts.onMarketing();
-      const ad = root.querySelector('#plAdmin'); if (ad) ad.onclick = () => { S.tab = 'ajustes'; render(); };
-      root.querySelector('#plOut').onclick = () => { localStorage.removeItem(CK); opts.onLogout(); };
+      root.querySelector('#plOut').onclick = () => { Secure.del(CK); opts.onLogout(); };
       root.querySelector('#plReload').onclick = () => reload();
       root.querySelector('#plNew').onclick = () => edit(null);
       root.querySelector('#plTabs').onclick = e => { const b = e.target.closest('[data-tab]'); if (b) { S.tab = b.dataset.tab; render(); } };
@@ -201,8 +209,7 @@
     function render() {
       if (!root.querySelector('#plMain')) return;
       root.querySelectorAll('#plTabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === S.tab));
-      const ad = root.querySelector('#plAdmin'); if (ad) ad.classList.toggle('on', S.tab === 'ajustes');
-      root.querySelector('#plWho').textContent = `conectado como ${S.who}`;
+      root.querySelector('#plTitle').textContent = { resumen: 'Pipeline comercial', ops: 'Oportunidades', log: 'Bitácora', ajustes: 'Equipo y metas' }[S.tab];
       const m = root.querySelector('#plMain');
       m.innerHTML = S.tab === 'resumen' ? resumen() : S.tab === 'ops' ? lista() : S.tab === 'log' ? bitacora() : ajustes();
       wire(m);
@@ -243,8 +250,19 @@
         return `<tr><td>${esc(p)}</td><td class="r">${a.length}</td><td class="r">${clp(sum(a, 'total'))}</td><td class="r">${rs.filter(r => r.c.alerta === 'Acción vencida' || r.c.alerta === 'Fría').length}</td><td class="r">${clp(sum(rs.filter(r => r.o.etapa === 'Ganado'), 'total'))}</td></tr>`;
       }).join('');
       const attention = rows.filter(r => r.c.alerta && r.c.alerta !== 'Al día').sort((a, b) => ALERT_RANK[a.c.alerta] - ALERT_RANK[b.c.alerta]);
-      if (!S.ops.length) return `<div class="pl-empty"><h2>Todavía no hay oportunidades</h2><p>Agrega la primera con <b>+ Nueva oportunidad</b>.</p></div>`;
+      if (!S.ops.length) return `<div class="pl-empty"><h2>Todavía no hay oportunidades</h2><p>Agrega la primera con <b>Nueva oportunidad</b>.</p></div>`;
+      const soon = act.filter(r => r.o.faccion && String(r.o.faccion).slice(0, 10) >= todayISO()).sort((a, b) => String(a.o.faccion).localeCompare(String(b.o.faccion)));
+      const big = act.slice().sort((a, b) => (b.c.pond || 0) - (a.c.pond || 0))[0], late = rows.filter(r => r.c.alerta === 'Acción vencida').length;
       return `<div class="res pl-res">
+        <section class="d-read"><div class="d-say">
+          <p>Hay <b>${act.length} ${act.length === 1 ? 'oportunidad activa' : 'oportunidades activas'}</b> por ${clpShort(sum(act, 'total'))}. Según la etapa de cada una, lo probable es cerrar cerca de <b>${clpShort(sum(act, 'pond'))}</b>.</p>
+          ${big?.c.pond ? `<p>La que más pesa es <b>${esc(big.o.op)}</b>, en ${esc(big.o.etapa.toLowerCase())}${big.o.resp ? `, a cargo de ${esc(big.o.resp)}` : ''}.</p>` : ''}
+          ${meta ? `<p class="soft">Se han ganado ${clpShort(sum(won, 'total'))} de una meta de ${clpShort(meta)} (${pct(sum(won, 'total') / meta)}).</p>` : ''}</div>
+          <div class="d-next"><h2>Qué conviene hacer</h2><ul>
+          ${late ? `<li>${Ico('alerta')}<span><b>${late} ${late === 1 ? 'acción venció' : 'acciones vencieron'}</b>. ${late === 1 ? 'Hazla o ponle' : 'Hazlas o ponles'} nueva fecha.</span></li>` : ''}
+          ${soon[0] ? `<li>${Ico('calendario')}<span>Lo próximo: <b>${esc(soon[0].o.accion || soon[0].o.op)}</b>, ${fdate(soon[0].o.faccion)}.</span></li>` : ''}
+          ${sinMonto ? `<li>${Ico('inversion')}<span>${sinMonto} ${sinMonto === 1 ? 'oportunidad no tiene' : 'oportunidades no tienen'} monto estimado: todavía no se ${sinMonto === 1 ? 'cuenta' : 'cuentan'}.</span></li>` : ''}
+          ${!late && !soon[0] && !sinMonto ? `<li>${Ico('listo')}<span>Todo al día.</span></li>` : ''}</ul></div></section>
         <div class="tiles">
           ${tile(act.length, 'Oportunidades activas', sinMonto ? `${sinMonto} sin monto estimado` : '')}
           ${tile(clpShort(sum(act, 'total')), 'Pipeline activo', 'Suma de montos totales')}
@@ -299,14 +317,14 @@
           <select id="plFU">${opt('', 'Todas las unidades', f.unidad)}${S.cfg.unidades.map(u => opt(u.n, u.n, f.unidad)).join('')}${opt('—', 'Sin unidad', f.unidad)}</select>
           <select id="plFR">${opt('', 'Todos los responsables', f.resp)}${resps.map(p => opt(p, p, f.resp)).join('')}${opt('—', 'Sin responsable', f.resp)}</select>
           <label class="pl-chk"><input type="checkbox" id="plFA" ${f.alerta ? 'checked' : ''}> Solo alertas</label>
-          <button class="pl-ghost" id="plCsv">Descargar CSV</button>
+          <button class="pl-ghost" id="plCsv">${Ico('descargar')}Descargar</button>
         </div>
         <div class="pl-sum">${rows.length} oportunidad${rows.length === 1 ? '' : 'es'} · monto total ${clp(tot)} · ponderado ${clp(pond)}</div>
         <div class="pl-tw"><table class="top pl-table">
-          <tr>${COLS.map(c => `<th class="${['total', 'pond'].includes(c[0]) ? 'r' : ''}" data-sort="${c[0]}">${c[1]}${S.sort.k === c[0] ? (S.sort.dir > 0 ? ' ↑' : ' ↓') : ''}</th>`).join('')}</tr>
+          <tr>${COLS.map(c => `<th class="${['total', 'pond'].includes(c[0]) ? 'r' : ''}" data-sort="${c[0]}">${c[1]}${S.sort.k === c[0] ? `<i class="pl-dir ${S.sort.dir > 0 ? 'up' : ''}">${Ico('abajo')}</i>` : ''}</th>`).join('')}</tr>
           ${rows.map(r => `<tr data-op="${r.o.n}">
             <td class="muted2">${r.o.n}</td>
-            <td><b>${esc(r.o.op)}</b><small>${esc(r.o.cliente || '')}${r.o.tipo ? ' · ' + esc(r.o.tipo) : ''}</small></td>
+            <td><b>${esc(r.o.op)}</b><small>${[r.o.cliente, r.o.tipo].filter(Boolean).map(esc).join(', ')}</small></td>
             <td>${esc(r.o.unidad || '—')}</td>
             <td><span class="pl-et ${r.c.estado === 'Cerrada' ? 'closed ' + (r.o.etapa === 'Ganado' ? 'won' : '') : ''}">${esc(r.o.etapa || '—')}</span></td>
             <td>${esc(r.o.resp || '—')}</td>
@@ -334,11 +352,10 @@
     function ajustes() {
       const c = S.cfg, A = S.access || { owner: '', editors: [] };
       return `<div class="pl-aj pl-aj-top">
-        <h3 class="pl-adm-t">Administración</h3>
-        <p class="muted">Solo visible con la clave de administrador.</p>
+        <p class="muted">Solo se ve con la clave de administrador.</p>
         <h4>Equipo comercial</h4>
         <p class="muted">Aparecen como responsables, aprobadores y en el resumen. Si agregas un correo de Google, además queda como editor de la planilla.</p>
-        <div class="pl-people">${c.equipo.map(n => `<span class="pl-chip">${esc(n)}<button type="button" data-rmp="${esc(n)}" title="Quitar del equipo">×</button></span>`).join('') || '<span class="muted">Sin personas todavía.</span>'}</div>
+        <div class="pl-people">${c.equipo.map(n => `<span class="pl-chip">${esc(n)}<button type="button" data-rmp="${esc(n)}" title="Quitar del equipo" aria-label="Quitar del equipo">${Ico('cerrar')}</button></span>`).join('') || '<span class="muted">Sin personas todavía.</span>'}</div>
         <form class="pl-addp" id="plAddP">
           <input name="nombre" placeholder="Nombre y apellido" maxlength="80" required>
           <input name="email" type="email" placeholder="Correo Google (opcional)" maxlength="120">
@@ -456,7 +473,7 @@
       sh.innerHTML = `<form id="plForm" autocomplete="off">
         <div class="pl-sh-head"><div><div class="k">${isNew ? 'Nueva oportunidad' : 'Oportunidad N° ' + o.n}${o.updatedBy ? ` · editada por ${esc(o.updatedBy)} el ${fdate(o.updatedAt)}` : ''}</div>
           <input class="pl-title" name="op" value="${esc(o.op || '')}" placeholder="Nombre de la oportunidad" required maxlength="200"></div>
-          <button type="button" class="pl-x" data-close aria-label="Cerrar">×</button></div>
+          <button type="button" class="pl-x" data-close aria-label="Cerrar">${Ico('cerrar')}</button></div>
         <div class="pl-calc" id="plCalc"></div>
         <fieldset><legend>General</legend><div class="pl-g">
           <label class="pl-f"><span>Unidad de negocio</span><select name="unidad">${opt(S.cfg.unidades.map(u => u.n), o.unidad, 'Sin definir')}</select></label>
@@ -497,7 +514,7 @@
           <label class="pl-f"><span>Fecha próximo paso</span><input type="date" name="fprox"></label></div>
           <div class="pl-btns"><span class="muted">El próximo paso actualiza la próxima acción de la oportunidad.</span><button class="btn sm" type="submit">Registrar avance</button></div>
         </form>
-        ${logs.map(l => `<div class="pl-log-it"><div class="pl-log-d">${fdate(l.fecha)}</div><div><div>${esc(l.que)}</div>${l.prox ? `<small>Próximo paso: ${esc(l.prox)}${l.fprox ? ' · ' + fdate(l.fprox) : ''}</small>` : ''}<small>${esc(l.quien || '')}</small></div><button class="pl-x sm" data-dellog="${esc(l.id)}" title="Borrar registro">×</button></div>`).join('') || '<p class="muted">Sin registros todavía.</p>'}
+        ${logs.map(l => `<div class="pl-log-it"><div class="pl-log-d">${fdate(l.fecha)}</div><div><div>${esc(l.que)}</div>${l.prox ? `<small>Próximo paso: ${esc(l.prox)}${l.fprox ? ' · ' + fdate(l.fprox) : ''}</small>` : ''}<small>${esc(l.quien || '')}</small></div><button class="pl-x sm" data-dellog="${esc(l.id)}" title="Borrar registro" aria-label="Borrar registro">${Ico('cerrar')}</button></div>`).join('') || '<p class="muted">Sin registros todavía.</p>'}
       </div>`}`;
       root.querySelector('#plModal').classList.add('open');
       const f = sh.querySelector('#plForm');
@@ -577,18 +594,16 @@
     /* ---- Inicio ---- */
     document.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
     document.addEventListener('visibilitychange', () => { if (!document.hidden && S.loadedAt && Date.now() - S.loadedAt > 60000 && !root.querySelector('#plModal.open')) reload(true); });
-    if (!opts.url) {
-      root.innerHTML = `<div class="gate"><form><img class="brand-gate" src="../assets/brand/creator-growth-negro.png" alt="Creator Growth"><h1>Comercial</h1>
-        <p>El pipeline comercial de ${esc(opts.clientName)} se está activando. Estará disponible muy pronto.</p>
-        <button class="btn" type="button" id="plBack">Volver</button></form></div>`;
-      root.querySelector('#plBack').onclick = () => opts.onBack();
-      return;
-    }
-    if (S.clave && S.who) {
-      root.innerHTML = '<div class="pl-loading">Cargando pipeline…</div>';
-      api('load', { clave: S.clave, who: S.who }).then(j => { if (!j.ok) throw new Error(j.error); take(j); shell(); })
-        .catch(ex => { if (ex.message === 'clave') localStorage.removeItem(CK); unlock(ex.message === 'clave' ? '' : 'No se pudo conectar. Intenta de nuevo.'); });
-    } else unlock();
+    (async () => {
+      root.innerHTML = '<div class="pl-loading">Cargando el pipeline…</div>';
+      await Secure.migrate(CK, CK + '-old');                                   // clave que versiones anteriores dejaban sin cifrar
+      const old = await Secure.get(CK + '-old'), kept = await Secure.get(CK) || (old ? { clave: old } : null) || opts.auth || null;
+      Secure.del(CK + '-old');
+      if (!kept || !S.who) { if (opts.who) S.who = opts.who; if (!kept || !S.who) return unlock(); }
+      S.clave = kept.clave || ''; S.tok = kept.tok || '';
+      try { const j = await api('load', { ...auth(), who: S.who }); if (!j.ok) throw new Error(j.error); if (old) await Secure.put(CK, kept, { ttl: 7 * DAY }); take(j); shell(); }
+      catch (ex) { const no = ex.message === 'clave' || ex.message === 'sesion'; if (no) Secure.del(CK); S.clave = S.tok = ''; unlock(no ? '' : 'No se pudo conectar. Intenta de nuevo.'); }
+    })();
   }
 
   global.Pipeline = { mount, calc, DEFAULT_CONFIG };

@@ -13,18 +13,59 @@
  *  4. Copia la URL que termina en /exec y agrégala al portal (COMERCIAL en docs/cliente/index.html).
  *  5. Comparte la planilla (botón Compartir) como Editor con quienes prefieran trabajar en ella.
  *
- * Seguridad: la URL es pública, pero cada llamada exige la CLAVE comercial (equipo) o la CLAVE_ADMIN.
- * Con la clave de administrador además se edita el equipo, quién accede a la planilla y los parámetros.
- * Las claves viven solo aquí (en tu Google), nunca en el repositorio público.
- * Para cambiarla: edita CLAVE, guarda y "Administrar implementaciones → Editar → Nueva versión".
+ * Seguridad (versión 3): la URL es pública, pero cada llamada exige una sesión.
+ *  - La clave comercial (equipo) o de administrador se usa una sola vez, al entrar. El portal recibe a cambio
+ *    una sesión firmada que vence a las 12 horas y no guarda la clave.
+ *  - Con 10 intentos fallidos en 15 minutos el acceso con clave se bloquea. Quien ya entró sigue trabajando.
+ *  - Los ingresos, los fallos y los cambios de permisos quedan en la hoja oculta "Accesos".
+ *  - Las claves viven solo en tu Google. Lo más seguro es dejarlas en Configuración del proyecto →
+ *    Propiedades del script, con los nombres CLAVE y CLAVE_ADMIN; también sirve escribirlas aquí abajo.
+ * Al cambiar una clave se cierran todas las sesiones abiertas.
+ * Para actualizar el código: pega, guarda y "Administrar implementaciones → Editar → Nueva versión".
  *
  * Reglas para no romper el vínculo:
  *  - El N° de una oportunidad es su fila en la hoja Pipeline (fórmula). No ordenes ni borres filas
  *    de Pipeline: para sacar una oportunidad usa la etapa Perdido/Desestimado o elimínala desde el portal.
  *  - Las columnas grises son fórmulas: no escribir en ellas.
  */
-const CLAVE = '__CLAVE__';
-const CLAVE_ADMIN = '__CLAVE_ADMIN__';
+const CLAVE_ = '__CLAVE__';
+const CLAVE_ADMIN_ = '__CLAVE_ADMIN__';
+const SESION_HORAS = 12, MAX_FALLOS = 10, BLOQUEO_MIN = 15;
+
+/* ------------------------------------------------------------------ acceso */
+function clave_(k, dflt) {
+  const v = PropertiesService.getScriptProperties().getProperty(k) || dflt;
+  return v.indexOf('__') === 0 || v.length < 8 ? '' : v;     // sin configurar o muy corta: no abre
+}
+function hmac_(msg, key) {
+  return Utilities.computeHmacSha256Signature(msg, key).map(function (b) { return ('0' + (b & 255).toString(16)).slice(-2); }).join('');
+}
+function firma_(msg) {
+  const P = PropertiesService.getScriptProperties(); let s = P.getProperty('LLAVE_SESION');
+  if (!s) { s = Utilities.getUuid() + Utilities.getUuid(); P.setProperty('LLAVE_SESION', s); }
+  // Las claves son parte de la firma: si cambian, las sesiones anteriores dejan de valer
+  return hmac_(msg + '|' + clave_('CLAVE', CLAVE_) + '|' + clave_('CLAVE_ADMIN', CLAVE_ADMIN_), s);
+}
+// Compara sin revelar, por el tiempo que tarda, cuántos caracteres coinciden
+function igual_(a, b) {
+  a = String(a || ''); b = String(b || ''); let d = a.length ^ b.length;
+  for (let i = 0; i < b.length; i++) d |= (a.charCodeAt(i) || 0) ^ b.charCodeAt(i);
+  return d === 0 && b.length > 0;
+}
+function sesion_(role) { const p = role + '.' + (Date.now() + SESION_HORAS * 3600e3); return p + '.' + firma_(p); }
+function rolSesion_(t) {
+  const x = String(t || '').split('.');
+  return x.length === 3 && igual_(x[2], firma_(x[0] + '.' + x[1])) && Number(x[1]) > Date.now() && (x[0] === 'admin' || x[0] === 'equipo') ? x[0] : '';
+}
+function rolClave_(c) { return igual_(c, clave_('CLAVE_ADMIN', CLAVE_ADMIN_)) ? 'admin' : igual_(c, clave_('CLAVE', CLAVE_)) ? 'equipo' : ''; }
+function anotar_(que, who, role) {
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet(); let sh = ss.getSheetByName('Accesos');
+    if (!sh) { sh = ss.insertSheet('Accesos'); sh.appendRow(['Fecha', 'Qué', 'Nombre', 'Rol']); sh.setFrozenRows(1); sh.hideSheet(); }
+    sh.appendRow([new Date(), que, txt_(who || '', 80), role || '']);
+    if (sh.getLastRow() > 1500) sh.deleteRows(2, 500);
+  } catch (e) { /* el registro nunca interrumpe el trabajo */ }
+}
 
 const PIPE = 'Pipeline', BIT = 'Bitacora', RACI = 'RACI', PAR = 'Parametros';
 
@@ -327,17 +368,30 @@ function withLock_(fn) {
 }
 
 function doGet() {
-  return out_({ ok: true, service: 'pipeline', version: 2 });
+  return out_({ ok: true, service: 'pipeline', version: 3 });
 }
 
 function doPost(e) {
   let d;
   try { d = JSON.parse(e.postData.contents); } catch (err) { return out_({ ok: false, error: 'bad' }); }
-  const role = !d ? '' : CLAVE_ADMIN.length >= 8 && d.clave === CLAVE_ADMIN ? 'admin' : d.clave === CLAVE ? 'equipo' : '';
-  if (!role) { Utilities.sleep(800); return out_({ ok: false, error: 'clave' }); }
+  if (!d) return out_({ ok: false, error: 'bad' });
+  let role = rolSesion_(d.token);
+  if (!role && d.token) return out_({ ok: false, error: 'sesion' });
+  if (!role) {
+    const cache = CacheService.getScriptCache(), fallos = Number(cache.get('fallos')) || 0;
+    if (fallos >= MAX_FALLOS) { Utilities.sleep(800); return out_({ ok: false, error: 'bloqueado' }); }
+    role = rolClave_(d.clave);
+    if (!role) {
+      cache.put('fallos', String(fallos + 1), BLOQUEO_MIN * 60);
+      if (fallos === 0 || fallos + 1 === MAX_FALLOS) anotar_(fallos ? 'Bloqueo por intentos fallidos' : 'Clave incorrecta', d.who);
+      Utilities.sleep(800); return out_({ ok: false, error: 'clave' });
+    }
+  }
+  if (d.action === 'login') { anotar_('Ingreso', d.who, role); return out_({ ok: true, token: sesion_(role), role: role }); }
   const ADMIN_ONLY = { saveConfig: 1, addPerson: 1, removePerson: 1, addAccess: 1, removeAccess: 1 };
   if (ADMIN_ONLY[d.action] && role !== 'admin') return out_({ ok: false, error: 'admin' });
   const who = String(d.who || '').slice(0, 80);
+  if (ADMIN_ONLY[d.action]) anotar_({ saveConfig: 'Cambió metas o parámetros', addPerson: 'Agregó a ' + (d.nombre || ''), removePerson: 'Quitó a ' + (d.nombre || ''), addAccess: 'Dio acceso a ' + (d.email || ''), removeAccess: 'Quitó acceso a ' + (d.email || '') }[d.action], who, role);
   try {
     setup_();
     switch (d.action) {
@@ -442,6 +496,7 @@ function doPost(e) {
     }
     return out_({ ok: false, error: 'action' });
   } catch (err) {
-    return out_({ ok: false, error: 'server', detail: String(err && err.message || err).slice(0, 200) });
+    console.error(err);                                        // el detalle queda en tu registro, no se muestra hacia afuera
+    return out_({ ok: false, error: 'server' });
   }
 }
