@@ -37,7 +37,7 @@
       if (!comOn) { comOn = true; Pipeline.mount($('com'), { url: Clients.comercial(slug).url, slug, clientName: data.client.name, color: data.client.color, onBack: () => { comOn = false; location.hash = 'marketing'; }, onMarketing: () => { location.hash = 'marketing'; }, onLogout: logout }); }
       return;
     }
-    v = ['resumen', 'calendario', 'contenido', 'plan'].includes(v) ? v : 'resumen';
+    v = ['resumen', 'calendario', 'contenido', 'plan'].includes(v) ? v : pieces().length ? 'resumen' : 'calendario';   // sin resultados aún, parte en el calendario
     $('com').classList.remove('on'); $('app').classList.add('on'); document.title = `${{ resumen: 'Resultados', calendario: 'Calendario', contenido: 'Contenido', plan: 'Plan e ideas' }[v]}, ${data.client.name}`;
     document.querySelectorAll('#tabs [data-view]').forEach(b => { const on = b.dataset.view === v; b.classList.toggle('on', on); on ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'); });
     const old = $('view'), el = old.cloneNode(false); old.replaceWith(el); $('main').scrollTop = 0;     // limpia los eventos de la vista anterior
