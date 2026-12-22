@@ -103,9 +103,12 @@
   function strength(p) {
     p = String(p || '');
     const pool = (/[a-z]/.test(p) ? 26 : 0) + (/[A-Z]/.test(p) ? 26 : 0) + (/\d/.test(p) ? 10 : 0) + (/[^A-Za-z0-9]/.test(p) ? 20 : 0);
-    const words = p.split(/[-\s_.]+/).filter(w => w.length > 2).length;
-    const bits = words >= 4 ? words * 6.7 + 6 : Math.min(p.length, new Set(p).size * 1.6) * Math.log2(pool || 1);
-    return { bits: Math.round(bits), level: p.length < 10 || bits < 38 ? 0 : bits < 55 && words < 5 ? 1 : 2 };
+    const parts = p.toLowerCase().split(/[-\s_.]+/).filter(Boolean), words = new Set(parts.filter(w => w.length > 2)).size;
+    if (parts.length > 2 && new Set(parts).size <= parts.length / 2) return { bits: 0, level: 0 };      // la misma palabra repetida
+    const bits = Math.min(p.length, new Set(p).size * 1.6) * Math.log2(pool || 1);
+    // Una frase vale por sus palabras distintas; una clave corta, por sus caracteres
+    const level = p.length < 10 ? 0 : words >= 5 ? 2 : words === 4 ? 1 : bits < 38 ? 0 : bits < 55 ? 1 : 2;
+    return { bits: Math.round(bits), level };
   }
 
   global.Secure = { put, get, del, has, migrate, vault, keepAlive, throttle, passphrase, strength };

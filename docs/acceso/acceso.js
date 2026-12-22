@@ -84,7 +84,7 @@
         if (!Secure.strength(pass).level) throw Error('weak');
         // Al pegar desde Notas o un mensaje pueden colarse espacios, saltos de línea o caracteres invisibles
         const token = (legacy || f.elements.token.value).replace(/[\s\u200B-\u200D\u2060\uFEFF]/g, '');
-        if (!/^(github_pat_|ghp_)\w{20,}$/.test(token)) throw Error('formato');
+        if (!legacy && !/^(github_pat_|gh[a-z]_)\w{20,}$/.test(token)) throw Error('formato');
         const r = await fetch(REPO, { headers: { Authorization: 'Bearer ' + token, Accept: 'application/vnd.github+json' }, cache: 'no-store' });
         if (!r.ok && r.status !== 404) throw Error({ 401: 'invalido', 403: 'permiso' }[r.status] || 'net');
         if (r.status === 404 && !legacy) throw Error('repo');
