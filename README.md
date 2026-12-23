@@ -17,6 +17,7 @@ Sitio y portal de Creator Growth. HTML, CSS y JavaScript sin dependencias, publi
 - **`benjaminrqm/organizador-data`** (privado): fuente de verdad. Se edita desde el organizador y el panel founder.
 - **`docs/c/<marca>.json`**: lo que ve cada marca, cifrado con la clave de su portal (AES-256-GCM, PBKDF2 con 600.000 vueltas).
 - **Planilla del pipeline**: la sección Comercial lee y escribe ahí mediante `apps-script/pipeline-comercial.gs`.
+- **Planilla del EERR** (privada): el estado de resultados de Comercial, mediante el mismo script. Se activa con la propiedad `EERR_ID`.
 - **Planilla «Marketing Meta»**: Instagram, Facebook y anuncios, mediante `docs/assets/meta-apps-script.js`. Se conecta desde Founder, Conexiones.
 
 ## Seguridad
@@ -29,6 +30,6 @@ Sitio y portal de Creator Growth. HTML, CSS y JavaScript sin dependencias, publi
 
 ## Piezas compartidas (`docs/assets/`)
 
-`secure.js` sesiones y cifrado local · `cal.js` calendario y cifrado del portal · `metrics.js` cálculos · `dash.js` dashboard · `content.js` calendario, biblioteca y ficha · `pipeline.js` comercial · `store.js` guardar y publicar · `icons.js` iconos propios · `ui.css` base visual
+`secure.js` sesiones y cifrado local · `cal.js` calendario y cifrado del portal · `metrics.js` cálculos · `dash.js` dashboard · `content.js` calendario, biblioteca y ficha · `pipeline.js` comercial · `eerr.js` estado de resultados · `store.js` guardar y publicar · `icons.js` iconos propios · `ui.css` base visual
 
 Para probar en tu equipo: `python3 -m http.server -d docs 8000` y abre `http://localhost:8000`. Con `?mock=1` el pipeline usa datos de prueba (clave `demo`).

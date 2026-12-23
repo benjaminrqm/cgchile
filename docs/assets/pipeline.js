@@ -58,7 +58,9 @@
         if (body.clave !== CL && body.token !== 'sesion-demo') return { ok: false, error: 'clave' };
         if (action === 'login') return { ok: true, token: 'sesion-demo', role: 'admin' };
         const x = db(), now = new Date().toISOString();
-        if (action === 'load') return { ok: true, role: 'admin', ...x };
+        if (action === 'load') return { ok: true, role: 'admin', eerr: true, ...x };
+        if (action === 'eerr') return { ok: true, eerr: Eerr.demo() };
+        if (action === 'saveEerr') return { ok: true };
         if (action === 'saveOp') {
           const o = { ...body.op }; let i = x.ops.findIndex(z => z.n == o.n);
           if (o.n && i < 0) return { ok: false, error: 'gone' };
@@ -112,7 +114,8 @@
     const api = makeApi(opts.url, opts.slug);
     const CK = 'cg-com-' + opts.slug, NK = 'cg-com-name-' + opts.slug;
     const S = { clave: '', tok: '', who: localStorage.getItem(NK) || '', ops: [], log: [], cfg: DEFAULT_CONFIG,
-                tab: 'resumen', f: { q: '', etapa: 'activas', unidad: '', resp: '', alerta: false }, sort: { k: 'alerta', dir: 1 }, busy: false };
+                tab: 'resumen', f: { q: '', etapa: 'activas', unidad: '', resp: '', alerta: false }, sort: { k: 'alerta', dir: 1 }, busy: false,
+                eerr: null, ev: {} };
     const auth = () => S.tok ? { token: S.tok } : { clave: S.clave }, DAY = 864e5;
     const call = async (action, body = {}) => {
       const j = await api(action, { ...auth(), who: S.who, ...body });
@@ -167,13 +170,13 @@
       S.ops = j.ops || []; S.log = j.log || [];
       S.cfg = Object.assign({}, DEFAULT_CONFIG, j.config || {});
       S.sheetUrl = /^https:\/\/docs\.google\.com\//.test(j.sheetUrl || '') ? j.sheetUrl : '';
-      S.role = j.role || 'equipo'; S.access = j.access || null;
-      if (S.tab === 'ajustes' && S.role !== 'admin') S.tab = 'resumen';
+      S.role = j.role || 'equipo'; S.access = j.access || null; S.hasEerr = !!j.eerr;
+      if ((S.tab === 'ajustes' && S.role !== 'admin') || (S.tab === 'eerr' && !S.hasEerr)) S.tab = 'resumen';
       S.loadedAt = new Date();
-      const b = root.querySelector('#plSheetBtn'); if (b) { b.href = S.sheetUrl; b.hidden = !S.sheetUrl; }
+      const b = root.querySelector('#plSheetBtn'); if (b) { const u = S.tab === 'eerr' ? S.eerr?.url || '' : S.sheetUrl; b.href = u || '#'; b.hidden = !u; }
     }
     async function reload(quiet) {
-      try { const j = await call('load'); if (j.ok) { take(j); render(); if (!quiet) toast('Datos actualizados'); } }
+      try { const j = await call('load'); if (j.ok) { S.eerr = null; take(j); render(); if (!quiet) toast('Datos actualizados'); } }
       catch (e) { if (e.message !== 'clave' && !quiet) toast('No se pudo actualizar', true); }
     }
 
@@ -186,6 +189,7 @@
           <div class="rail__who"><b><span class="dot" style="background:${Cal.color(opts.color)}"></span>${esc(opts.clientName)}</b><small>Comercial, como ${esc(S.who)}</small></div>
           <nav id="plTabs" style="display:contents">
             <button class="nav" data-tab="resumen">${Ico('resultados')}Resumen</button><button class="nav" data-tab="ops">${Ico('comercial')}Oportunidades</button><button class="nav" data-tab="log">${Ico('contenido')}Bitácora</button>
+            ${S.hasEerr ? `<button class="nav" data-tab="eerr">${Ico('resultados')}<span class="lg">Estado de resultados</span><span class="e-sm">EERR</span></button>` : ''}
             ${S.role === 'admin' ? `<button class="nav" data-tab="ajustes" id="plAdmin">${Ico('ajustes')}Equipo y metas</button>` : ''}
           </nav>
           <div class="rail__end"><button class="nav" id="plMkt">${Ico('marketing')}Marketing</button><button class="nav" id="plOut">${Ico('salir')}Salir</button></div>
@@ -209,12 +213,37 @@
     function render() {
       if (!root.querySelector('#plMain')) return;
       root.querySelectorAll('#plTabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === S.tab));
-      root.querySelector('#plTitle').textContent = { resumen: 'Pipeline comercial', ops: 'Oportunidades', log: 'Bitácora', ajustes: 'Equipo y metas' }[S.tab];
+      root.querySelector('#plTitle').textContent = { resumen: 'Pipeline comercial', ops: 'Oportunidades', log: 'Bitácora', eerr: 'Estado de resultados', ajustes: 'Equipo y metas' }[S.tab];
+      root.querySelector('#plNew').hidden = S.tab === 'eerr';
+      const sb = root.querySelector('#plSheetBtn'), su = S.tab === 'eerr' ? S.eerr?.url || '' : S.sheetUrl; sb.href = su || '#'; sb.hidden = !su;
       const m = root.querySelector('#plMain');
+      if (S.tab === 'eerr') return estado(m);
       m.innerHTML = S.tab === 'resumen' ? resumen() : S.tab === 'ops' ? lista() : S.tab === 'log' ? bitacora() : ajustes();
       wire(m);
     }
     const close = () => root.querySelector('#plModal').classList.remove('open');
+
+    /* ---- Estado de resultados (ver eerr.js) ---- */
+    async function estado(m) {
+      const paint = () => Eerr.mount(m, S.eerr, S.ev, { admin: S.role === 'admin', clientName: opts.clientName, toast, save: async x => {
+        try {
+          const j = await call('saveEerr', x); if (j.ok) return true;
+          toast({ conflict: 'Ese monto cambió en la planilla. Actualiza y prueba de nuevo.', formula: 'Esa celda es una fórmula: cámbiala en la planilla.', admin: 'Necesitas la clave de administrador.' }[j.error] || 'No se pudo guardar', true);
+        } catch (e) { if (e.message !== 'clave') toast('No se pudo guardar', true); }
+        return false;
+      } });
+      m.onclick = null;
+      if (S.eerr) return paint();
+      m.innerHTML = '<div class="pl-empty">Cargando el estado de resultados…</div>';
+      try {
+        const j = await call('eerr'); if (!j.ok) throw new Error(j.error);
+        S.eerr = j.eerr; if (!/^https:\/\/docs\.google\.com\//.test(S.eerr.url || '')) S.eerr.url = '';
+        if (S.tab === 'eerr') render();
+      } catch (e) {
+        if (e.message === 'clave' || S.tab !== 'eerr') return;
+        m.innerHTML = '<div class="pl-empty"><h2>No se pudo cargar</h2><p>Prueba con Actualizar en un momento.</p></div>';
+      }
+    }
 
     /* ---- Resumen ---- */
     function resumen() {
@@ -593,7 +622,7 @@
 
     /* ---- Inicio ---- */
     document.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
-    document.addEventListener('visibilitychange', () => { if (!document.hidden && S.loadedAt && Date.now() - S.loadedAt > 60000 && !root.querySelector('#plModal.open')) reload(true); });
+    document.addEventListener('visibilitychange', () => { if (!document.hidden && S.loadedAt && Date.now() - S.loadedAt > 60000 && !root.querySelector('#plModal.open, .e-in')) reload(true); });
     (async () => {
       root.innerHTML = '<div class="pl-loading">Cargando el pipeline…</div>';
       await Secure.migrate(CK, CK + '-old');                                   // clave que versiones anteriores dejaban sin cifrar

@@ -23,6 +23,10 @@
  * Al cambiar una clave se cierran todas las sesiones abiertas.
  * Para actualizar el código: pega, guarda y "Administrar implementaciones → Editar → Nueva versión".
  *
+ * Estado de resultados (opcional): vive en OTRA planilla, privada. Para mostrarlo en el portal agrega la
+ *    propiedad del script EERR_ID con el id de esa planilla (lo que va entre /d/ y /edit en su dirección).
+ *    Lo ven el equipo y el administrador; solo el administrador puede corregir montos.
+ *
  * Reglas para no romper el vínculo:
  *  - El N° de una oportunidad es su fila en la hoja Pipeline (fórmula). No ordenes ni borres filas
  *    de Pipeline: para sacar una oportunidad usa la etapa Perdido/Desestimado o elimínala desde el portal.
@@ -344,6 +348,63 @@ function access_() {
 }
 const isEmail_ = function (m) { return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(m || '')); };
 
+/* ------------------------------------------------------------------ estado de resultados (otra planilla) */
+const EERR_SEC = { ing: ['', 'TOTAL INGRESOS OPERACIONALES'], cos: ['COSTOS OPERACIONALES', 'TOTAL COSTOS OPERACIONALES DIRECTOS'], gav: ['GASTOS DE ADMINISTRACION Y VENTAS', 'TOTAL GASTOS DE ADM. Y VENTAS'] };
+const EERR_MES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+const eerrId_ = function () { return PropertiesService.getScriptProperties().getProperty('EERR_ID') || ''; };
+// Lee la hoja Consolidado: meses por encabezado (cada "Totales AAAA" cierra su año) y cuentas por sección
+function eerrLayout_() {
+  const ss = SpreadsheetApp.openById(eerrId_()), sh = ss.getSheetByName('Consolidado');
+  if (!sh) throw new Error('falta la hoja Consolidado');
+  const rg = sh.getRange(1, 1, sh.getLastRow(), sh.getLastColumn()), v = rg.getValues(), fx = rg.getFormulas();
+  const A = v.map(function (r) { return String(r[0]).trim(); }), hr = A.indexOf('Nombre Cuenta');
+  if (hr < 0) throw new Error('no encuentro los encabezados del EERR');
+  const months = []; let open = [], gc = -1;
+  v[hr].forEach(function (h, c) {
+    const t = String(h).trim().toLowerCase(), m = EERR_MES.indexOf(t), y = /^totales (\d{4})$/.exec(t);
+    if (m >= 0) open.push({ m: m + 1, c: c });
+    else if (y) { open.forEach(function (o) { o.y = Number(y[1]); months.push(o); }); open = []; }
+    else if (t === 'grupo dashboard') gc = c;
+  });
+  const rows = [];
+  Object.keys(EERR_SEC).forEach(function (sec) {
+    const a = EERR_SEC[sec][0] ? A.indexOf(EERR_SEC[sec][0]) : hr, b = A.indexOf(EERR_SEC[sec][1]);
+    if (a < 0 || b < 0) throw new Error('falta una sección del EERR');
+    for (let r = a + 1; r < b; r++) if (A[r]) rows.push({ i: r, sec: sec, n: A[r], g: (gc >= 0 && String(v[r][gc]).trim()) || 'Sin grupo' });
+  });
+  return { ss: ss, sh: sh, v: v, fx: fx, months: months, rows: rows };
+}
+// 0: monto digitado · 1: fórmula · 2: estimación (la fórmula usa otro mes)
+function eerrTipo_(f, c) {
+  if (!f) return 0;
+  let own = ''; for (let n = c + 1; n > 0; n = Math.floor((n - 1) / 26)) own = String.fromCharCode(65 + (n - 1) % 26) + own;
+  return (f.match(/\$?[A-Z]{1,2}\$?\d+/g) || []).some(function (x) { return x.replace(/[$\d]/g, '') !== own; }) ? 2 : 1;
+}
+function readEerr_(role) {
+  const E = eerrLayout_(), M = E.ss.getSheetByName('Metas'), metas = {};
+  if (M) M.getRange(1, 1, Math.max(1, M.getLastRow()), 2).getValues().forEach(function (r) {
+    const k = { 'Ingresos del mes': 'ingresos', 'Margen operacional (%)': 'margen', 'Gastos adm. y ventas (%)': 'gav', 'Resultado operacional (%)': 'resultado' }[String(r[0]).trim()];
+    if (k && typeof r[1] === 'number') metas[k] = r[1];
+  });
+  return {
+    months: E.months.map(function (x) { return { y: x.y, m: x.m }; }), metas: metas, url: role === 'admin' ? E.ss.getUrl() : '',
+    rows: E.rows.map(function (r) {
+      return { r: r.i + 1, sec: r.sec, n: r.n, g: r.g,
+        v: E.months.map(function (x) { return Number(E.v[r.i][x.c]) || 0; }), f: E.months.map(function (x) { return eerrTipo_(E.fx[r.i][x.c], x.c); }) };
+    })
+  };
+}
+function saveEerr_(d) {
+  const E = eerrLayout_(), row = E.rows.filter(function (r) { return r.i + 1 === Number(d.r) && r.n === String(d.n); })[0];
+  const mo = E.months.filter(function (x) { return x.y === Number(d.y) && x.m === Number(d.m); })[0];
+  if (!row || !mo) return { ok: false, error: 'conflict' };
+  if (typeof d.v !== 'number' || !isFinite(d.v)) return { ok: false, error: 'bad' };
+  if (E.fx[row.i][mo.c]) return { ok: false, error: 'formula' };
+  if (Math.abs((Number(E.v[row.i][mo.c]) || 0) - Number(d.base)) > 0.5) return { ok: false, error: 'conflict' };
+  E.sh.getRange(row.i + 1, mo.c + 1).setValue(d.v);
+  return { ok: true };
+}
+
 /* ------------------------------------------------------------------ ediciones hechas a mano en la planilla */
 // Disparador simple: marca la fila de Pipeline como modificada cuando alguien la edita en la planilla,
 // así el portal avisa si dos personas cambian la misma oportunidad al mismo tiempo.
@@ -388,18 +449,21 @@ function doPost(e) {
     }
   }
   if (d.action === 'login') { anotar_('Ingreso', d.who, role); return out_({ ok: true, token: sesion_(role), role: role }); }
-  const ADMIN_ONLY = { saveConfig: 1, addPerson: 1, removePerson: 1, addAccess: 1, removeAccess: 1 };
+  const ADMIN_ONLY = { saveConfig: 1, addPerson: 1, removePerson: 1, addAccess: 1, removeAccess: 1, saveEerr: 1 };
   if (ADMIN_ONLY[d.action] && role !== 'admin') return out_({ ok: false, error: 'admin' });
   const who = String(d.who || '').slice(0, 80);
-  if (ADMIN_ONLY[d.action]) anotar_({ saveConfig: 'Cambió metas o parámetros', addPerson: 'Agregó a ' + (d.nombre || ''), removePerson: 'Quitó a ' + (d.nombre || ''), addAccess: 'Dio acceso a ' + (d.email || ''), removeAccess: 'Quitó acceso a ' + (d.email || '') }[d.action], who, role);
+  if (ADMIN_ONLY[d.action]) anotar_({ saveConfig: 'Cambió metas o parámetros', addPerson: 'Agregó a ' + (d.nombre || ''), removePerson: 'Quitó a ' + (d.nombre || ''), addAccess: 'Dio acceso a ' + (d.email || ''), removeAccess: 'Quitó acceso a ' + (d.email || ''), saveEerr: 'Cambió EERR: ' + (d.n || '') + ' ' + (d.m || '') + '/' + (d.y || '') }[d.action], who, role);
   try {
     setup_();
     switch (d.action) {
       case 'load': {
-        const r = { ok: true, role: role, ops: readOps_().ops.map(clean_), log: readLog_().map(clean_), config: config_(), sheetUrl: ss_().getUrl() };
+        const r = { ok: true, role: role, ops: readOps_().ops.map(clean_), log: readLog_().map(clean_), config: config_(), sheetUrl: ss_().getUrl(), eerr: !!eerrId_() };
         if (role === 'admin') r.access = access_();
         return out_(r);
       }
+
+      case 'eerr': return out_(eerrId_() ? { ok: true, eerr: readEerr_(role) } : { ok: false, error: 'sin' });
+      case 'saveEerr': return withLock_(function () { return out_(saveEerr_(d)); });
 
       case 'addPerson': return withLock_(function () {
         const name = String(d.nombre || '').trim().slice(0, 80), mail = String(d.email || '').trim().toLowerCase();
