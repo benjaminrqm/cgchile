@@ -25,7 +25,8 @@
  *
  * Estado de resultados (opcional): vive en OTRA planilla, privada. Para mostrarlo en el portal agrega la
  *    propiedad del script EERR_ID con el id de esa planilla (lo que va entre /d/ y /edit en su dirección).
- *    Lo ven el equipo y el administrador; solo el administrador puede corregir montos.
+ *    Lo ven el equipo y el administrador; solo el administrador puede corregir montos. El botón Planilla sale
+ *    para ambos, pero la planilla solo abre a quien la tenga compartida en Google.
  *
  * Reglas para no romper el vínculo:
  *  - El N° de una oportunidad es su fila en la hoja Pipeline (fórmula). No ordenes ni borres filas
@@ -380,14 +381,14 @@ function eerrTipo_(f, c) {
   let own = ''; for (let n = c + 1; n > 0; n = Math.floor((n - 1) / 26)) own = String.fromCharCode(65 + (n - 1) % 26) + own;
   return (f.match(/\$?[A-Z]{1,2}\$?\d+/g) || []).some(function (x) { return x.replace(/[$\d]/g, '') !== own; }) ? 2 : 1;
 }
-function readEerr_(role) {
+function readEerr_() {
   const E = eerrLayout_(), M = E.ss.getSheetByName('Metas'), metas = {};
   if (M) M.getRange(1, 1, Math.max(1, M.getLastRow()), 2).getValues().forEach(function (r) {
     const k = { 'Ingresos del mes': 'ingresos', 'Margen operacional (%)': 'margen', 'Gastos adm. y ventas (%)': 'gav', 'Resultado operacional (%)': 'resultado' }[String(r[0]).trim()];
     if (k && typeof r[1] === 'number') metas[k] = r[1];
   });
   return {
-    months: E.months.map(function (x) { return { y: x.y, m: x.m }; }), metas: metas, url: role === 'admin' ? E.ss.getUrl() : '',
+    months: E.months.map(function (x) { return { y: x.y, m: x.m }; }), metas: metas, url: E.ss.getUrl(),
     rows: E.rows.map(function (r) {
       return { r: r.i + 1, sec: r.sec, n: r.n, g: r.g,
         v: E.months.map(function (x) { return Number(E.v[r.i][x.c]) || 0; }), f: E.months.map(function (x) { return eerrTipo_(E.fx[r.i][x.c], x.c); }) };
@@ -462,7 +463,7 @@ function doPost(e) {
         return out_(r);
       }
 
-      case 'eerr': return out_(eerrId_() ? { ok: true, eerr: readEerr_(role) } : { ok: false, error: 'sin' });
+      case 'eerr': return out_(eerrId_() ? { ok: true, eerr: readEerr_() } : { ok: false, error: 'sin' });
       case 'saveEerr': return withLock_(function () { return out_(saveEerr_(d)); });
 
       case 'addPerson': return withLock_(function () {
