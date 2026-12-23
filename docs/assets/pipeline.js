@@ -9,8 +9,8 @@
   const clpShort = n => {
     if (n == null || isNaN(n)) return '—';
     const a = Math.abs(n);
-    if (a >= 1e9) return '$' + (n / 1e9).toLocaleString('es-CL', { maximumFractionDigits: 1 }) + ' mil MM';
-    if (a >= 1e6) return '$' + (n / 1e6).toLocaleString('es-CL', { maximumFractionDigits: 1 }) + ' MM';
+    if (a >= 1e9) return '$' + (n / 1e9).toLocaleString('es-CL', { maximumFractionDigits: 1 }) + ' mil M';
+    if (a >= 1e6) return '$' + (n / 1e6).toLocaleString('es-CL', { maximumFractionDigits: 1 }) + ' M';
     return clp(n);
   };
   const pct = n => n == null || n === '' || isNaN(n) ? '—' : Math.round(Number(n) * 100) + '%';

@@ -5,7 +5,7 @@
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const MES = 'enero febrero marzo abril mayo junio julio agosto septiembre octubre noviembre diciembre'.split(' ');
   const clp = n => n == null || isNaN(n) ? '—' : (n < -0.5 ? '-' : '') + '$' + Math.abs(Math.round(n)).toLocaleString('es-CL');
-  const mm = n => n == null || isNaN(n) ? '—' : Math.abs(n) < 1e6 ? clp(n) : (n < 0 ? '-' : '') + '$' + (Math.abs(n) / 1e6).toLocaleString('es-CL', { maximumFractionDigits: 1 }) + ' MM';
+  const mm = n => n == null || isNaN(n) ? '—' : Math.abs(n) < 1e6 ? clp(n) : (n < 0 ? '-' : '') + '$' + (Math.abs(n) / 1e6).toLocaleString('es-CL', { maximumFractionDigits: 1 }) + ' M';
   const num = n => Math.abs(n || 0) < 0.5 ? '–' : (n < 0 ? '-' : '') + Math.abs(Math.round(n)).toLocaleString('es-CL');
   const pct = (n, d = 1) => n == null || !isFinite(n) ? '—' : (n * 100).toLocaleString('es-CL', { minimumFractionDigits: d, maximumFractionDigits: d }) + '%';
   const div = (a, b) => b ? a / b : null, low = s => s.charAt(0).toLowerCase() + s.slice(1);
@@ -76,7 +76,7 @@
     const from = Math.max(0, i - 12), ev = D.months.slice(from, i + 1).map((m, k) => ({ m, j: from + k, s: sums(D, [from + k]) }));
     const W = 1000, H = 270, top = Math.max(1, ...ev.map(e => Math.max(e.s.ing, e.s.cos + e.s.gav))) * 1.06, bot = Math.min(0, ...ev.map(e => e.s.res)) * 1.15, y = v => H - (v - bot) / (top - bot) * H, cw = W / ev.length, bw = Math.min(24, cw * .32);
     const step = [1e5, 2e5, 5e5, 1e6, 2e6, 5e6, 1e7, 2e7, 5e7, 1e8, 2e8, 5e8, 1e9].find(s => (top - bot) / s <= 5) || 2e9, ticks = []; for (let v = Math.ceil(bot / step) * step; v <= top; v += step) ticks.push(v);
-    const chart = `<div class="e-chart"><div class="e-ys">${ticks.map(v => `<span style="top:${y(v) / H * 100}%">${v ? (v / 1e6).toLocaleString('es-CL') + ' MM' : '0'}</span>`).join('')}</div>
+    const chart = `<div class="e-chart"><div class="e-ys">${ticks.map(v => `<span style="top:${y(v) / H * 100}%">${v ? (v / 1e6).toLocaleString('es-CL') + ' M' : '0'}</span>`).join('')}</div>
       <div class="e-plot"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">
         ${ticks.map(v => `<line x1="0" x2="${W}" y1="${y(v)}" y2="${y(v)}" class="${v ? 'gr' : 'ze'}"/>`).join('')}
         ${ev.map((e, k) => { const x = k * cw + cw / 2; return `<rect class="a" x="${x - bw - 1}" y="${y(e.s.ing)}" width="${bw}" height="${y(0) - y(e.s.ing)}"/><rect class="b" x="${x + 1}" y="${y(e.s.cos)}" width="${bw}" height="${y(0) - y(e.s.cos)}"/><rect class="c" x="${x + 1}" y="${y(e.s.cos + e.s.gav)}" width="${bw}" height="${Math.max(0, y(e.s.cos) - y(e.s.cos + e.s.gav) - 1)}"/>`; }).join('')}
