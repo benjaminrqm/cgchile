@@ -58,9 +58,10 @@
         if (body.clave !== CL && body.token !== 'sesion-demo') return { ok: false, error: 'clave' };
         if (action === 'login') return { ok: true, token: 'sesion-demo', role: 'admin' };
         const x = db(), now = new Date().toISOString();
-        if (action === 'load') return { ok: true, role: 'admin', eerr: true, ...x };
+        if (action === 'load') return { ok: true, role: 'admin', eerr: true, plan: true, ...x };
         if (action === 'eerr') return { ok: true, eerr: Eerr.demo() };
         if (action === 'saveEerr') return { ok: true };
+        if (action === 'plan') return { ok: true, plan: Plan.demo() };
         if (action === 'saveOp') {
           const o = { ...body.op }; let i = x.ops.findIndex(z => z.n == o.n);
           if (o.n && i < 0) return { ok: false, error: 'gone' };
@@ -115,7 +116,7 @@
     const CK = 'cg-com-' + opts.slug, NK = 'cg-com-name-' + opts.slug;
     const S = { clave: '', tok: '', who: localStorage.getItem(NK) || '', ops: [], log: [], cfg: DEFAULT_CONFIG,
                 tab: 'resumen', f: { q: '', etapa: 'activas', unidad: '', resp: '', alerta: false }, sort: { k: 'alerta', dir: 1 }, busy: false,
-                eerr: null, ev: {} };
+                eerr: null, ev: {}, plan: null };
     const auth = () => S.tok ? { token: S.tok } : { clave: S.clave }, DAY = 864e5;
     const call = async (action, body = {}) => {
       const j = await api(action, { ...auth(), who: S.who, ...body });
@@ -166,17 +167,18 @@
         }
       };
     }
+    const sheetOf = () => S.tab === 'eerr' ? S.eerr?.url || '' : S.tab === 'plan' ? S.plan?.url || '' : S.sheetUrl;
     function take(j) {
       S.ops = j.ops || []; S.log = j.log || [];
       S.cfg = Object.assign({}, DEFAULT_CONFIG, j.config || {});
       S.sheetUrl = /^https:\/\/docs\.google\.com\//.test(j.sheetUrl || '') ? j.sheetUrl : '';
-      S.role = j.role || 'equipo'; S.access = j.access || null; S.hasEerr = !!j.eerr;
-      if ((S.tab === 'ajustes' && S.role !== 'admin') || (S.tab === 'eerr' && !S.hasEerr)) S.tab = 'resumen';
+      S.role = j.role || 'equipo'; S.access = j.access || null; S.hasEerr = !!j.eerr; S.hasPlan = !!j.plan && S.role === 'admin';
+      if ((S.tab === 'ajustes' && S.role !== 'admin') || (S.tab === 'eerr' && !S.hasEerr) || (S.tab === 'plan' && !S.hasPlan)) S.tab = 'resumen';
       S.loadedAt = new Date();
-      const b = root.querySelector('#plSheetBtn'); if (b) { const u = S.tab === 'eerr' ? S.eerr?.url || '' : S.sheetUrl; b.href = u || '#'; b.hidden = !u; }
+      const b = root.querySelector('#plSheetBtn'); if (b) { const u = sheetOf(); b.href = u || '#'; b.hidden = !u; }
     }
     async function reload(quiet) {
-      try { const j = await call('load'); if (j.ok) { S.eerr = null; take(j); render(); if (!quiet) toast('Datos actualizados'); } }
+      try { const j = await call('load'); if (j.ok) { S.eerr = S.plan = null; take(j); render(); if (!quiet) toast('Datos actualizados'); } }
       catch (e) { if (e.message !== 'clave' && !quiet) toast('No se pudo actualizar', true); }
     }
 
@@ -190,6 +192,7 @@
           <nav id="plTabs" style="display:contents">
             <button class="nav" data-tab="resumen">${Ico('resultados')}Resumen</button><button class="nav" data-tab="ops">${Ico('comercial')}Oportunidades</button><button class="nav" data-tab="log">${Ico('contenido')}Bitácora</button>
             ${S.hasEerr ? `<button class="nav" data-tab="eerr">${Ico('resultados')}<span class="lg">Estado de resultados</span><span class="e-sm">EERR</span></button>` : ''}
+            ${S.hasPlan ? `<button class="nav" data-tab="plan">${Ico('plan')}<span class="lg">Plan de desarrollo</span><span class="e-sm">Plan</span></button>` : ''}
             ${S.role === 'admin' ? `<button class="nav" data-tab="ajustes" id="plAdmin">${Ico('ajustes')}Equipo y metas</button>` : ''}
           </nav>
           <div class="rail__end"><button class="nav" id="plMkt">${Ico('marketing')}Marketing</button><button class="nav" id="plOut">${Ico('salir')}Salir</button></div>
@@ -213,11 +216,12 @@
     function render() {
       if (!root.querySelector('#plMain')) return;
       root.querySelectorAll('#plTabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === S.tab));
-      root.querySelector('#plTitle').textContent = { resumen: 'Pipeline comercial', ops: 'Oportunidades', log: 'Bitácora', eerr: 'Estado de resultados', ajustes: 'Equipo y metas' }[S.tab];
-      root.querySelector('#plNew').hidden = S.tab === 'eerr';
-      const sb = root.querySelector('#plSheetBtn'), su = S.tab === 'eerr' ? S.eerr?.url || '' : S.sheetUrl; sb.href = su || '#'; sb.hidden = !su;
+      root.querySelector('#plTitle').textContent = { resumen: 'Pipeline comercial', ops: 'Oportunidades', log: 'Bitácora', eerr: 'Estado de resultados', plan: 'Plan de desarrollo 2027', ajustes: 'Equipo y metas' }[S.tab];
+      root.querySelector('#plNew').hidden = S.tab === 'eerr' || S.tab === 'plan';
+      const sb = root.querySelector('#plSheetBtn'), su = sheetOf(); sb.href = su || '#'; sb.hidden = !su;
       const m = root.querySelector('#plMain');
       if (S.tab === 'eerr') return estado(m);
+      if (S.tab === 'plan') return plan(m);
       m.innerHTML = S.tab === 'resumen' ? resumen() : S.tab === 'ops' ? lista() : S.tab === 'log' ? bitacora() : ajustes();
       wire(m);
     }
@@ -241,6 +245,23 @@
         if (S.tab === 'eerr') render();
       } catch (e) {
         if (e.message === 'clave' || S.tab !== 'eerr') return;
+        m.innerHTML = '<div class="pl-empty"><h2>No se pudo cargar</h2><p>Prueba con Actualizar en un momento.</p></div>';
+      }
+    }
+
+    /* ---- Plan de desarrollo (ver plan.js) ---- */
+    async function plan(m) {
+      m.onclick = null;
+      if (S.plan) return Plan.mount(m, S.plan, S.eerr);
+      m.innerHTML = '<div class="pl-empty">Cargando el plan de desarrollo…</div>';
+      const google = u => /^https:\/\/docs\.google\.com\//.test(u || '') ? u : '';
+      try {
+        const [j, e] = await Promise.all([call('plan'), S.hasEerr && !S.eerr ? call('eerr') : null]); if (!j.ok) throw new Error(j.error);
+        if (e?.ok) { S.eerr = e.eerr; S.eerr.url = google(S.eerr.url); }
+        S.plan = j.plan; S.plan.url = google(S.plan.url);
+        if (S.tab === 'plan') render();
+      } catch (e) {
+        if (e.message === 'clave' || S.tab !== 'plan') return;
         m.innerHTML = '<div class="pl-empty"><h2>No se pudo cargar</h2><p>Prueba con Actualizar en un momento.</p></div>';
       }
     }

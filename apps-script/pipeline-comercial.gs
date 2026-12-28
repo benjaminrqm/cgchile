@@ -28,6 +28,9 @@
  *    Lo ven el equipo y el administrador; solo el administrador puede corregir montos. El botón Planilla sale
  *    para ambos, pero la planilla solo abre a quien la tenga compartida en Google.
  *
+ * Plan de desarrollo (opcional): también vive en otra planilla privada. Agrega la propiedad del script PLAN_ID
+ *    con su id. Solo se entrega a quien entra con la clave de administrador.
+ *
  * Reglas para no romper el vínculo:
  *  - El N° de una oportunidad es su fila en la hoja Pipeline (fórmula). No ordenes ni borres filas
  *    de Pipeline: para sacar una oportunidad usa la etapa Perdido/Desestimado o elimínala desde el portal.
@@ -406,6 +409,25 @@ function saveEerr_(d) {
   return { ok: true };
 }
 
+/* ------------------------------------------------------------------ plan de desarrollo (otra planilla) */
+const planId_ = function () { return PropertiesService.getScriptProperties().getProperty('PLAN_ID') || ''; };
+// Cada hoja llega como lista de filas, con los encabezados de su primera fila como nombres
+function readPlan_() {
+  const ss = SpreadsheetApp.openById(planId_()), tz = ss.getSpreadsheetTimeZone(), hojas = {};
+  ['Lectura', 'Metas', 'Deudas', 'Acuerdos', 'Alianzas', 'Acciones'].forEach(function (name) {
+    const sh = ss.getSheetByName(name); hojas[name] = [];
+    if (!sh || sh.getLastRow() < 2) return;
+    const v = sh.getRange(1, 1, sh.getLastRow(), sh.getLastColumn()).getValues(), H = v[0].map(function (h) { return String(h).trim(); });
+    v.slice(1).forEach(function (row) {
+      if (String(row[0]).trim() === '') return;
+      const o = {};
+      H.forEach(function (h, c) { if (h && row[c] !== '') o[h] = row[c] instanceof Date ? Utilities.formatDate(row[c], tz, 'yyyy-MM-dd') : row[c]; });
+      hojas[name].push(o);
+    });
+  });
+  return { url: ss.getUrl(), hojas: hojas };
+}
+
 /* ------------------------------------------------------------------ ediciones hechas a mano en la planilla */
 // Disparador simple: marca la fila de Pipeline como modificada cuando alguien la edita en la planilla,
 // así el portal avisa si dos personas cambian la misma oportunidad al mismo tiempo.
@@ -450,20 +472,21 @@ function doPost(e) {
     }
   }
   if (d.action === 'login') { anotar_('Ingreso', d.who, role); return out_({ ok: true, token: sesion_(role), role: role }); }
-  const ADMIN_ONLY = { saveConfig: 1, addPerson: 1, removePerson: 1, addAccess: 1, removeAccess: 1, saveEerr: 1 };
+  const ADMIN_ONLY = { saveConfig: 1, addPerson: 1, removePerson: 1, addAccess: 1, removeAccess: 1, saveEerr: 1, plan: 1 };
   if (ADMIN_ONLY[d.action] && role !== 'admin') return out_({ ok: false, error: 'admin' });
   const who = String(d.who || '').slice(0, 80);
-  if (ADMIN_ONLY[d.action]) anotar_({ saveConfig: 'Cambió metas o parámetros', addPerson: 'Agregó a ' + (d.nombre || ''), removePerson: 'Quitó a ' + (d.nombre || ''), addAccess: 'Dio acceso a ' + (d.email || ''), removeAccess: 'Quitó acceso a ' + (d.email || ''), saveEerr: 'Cambió EERR: ' + (d.n || '') + ' ' + (d.m || '') + '/' + (d.y || '') }[d.action], who, role);
+  if (ADMIN_ONLY[d.action] && d.action !== 'plan') anotar_({ saveConfig: 'Cambió metas o parámetros', addPerson: 'Agregó a ' + (d.nombre || ''), removePerson: 'Quitó a ' + (d.nombre || ''), addAccess: 'Dio acceso a ' + (d.email || ''), removeAccess: 'Quitó acceso a ' + (d.email || ''), saveEerr: 'Cambió EERR: ' + (d.n || '') + ' ' + (d.m || '') + '/' + (d.y || '') }[d.action], who, role);
   try {
     setup_();
     switch (d.action) {
       case 'load': {
-        const r = { ok: true, role: role, ops: readOps_().ops.map(clean_), log: readLog_().map(clean_), config: config_(), sheetUrl: ss_().getUrl(), eerr: !!eerrId_() };
+        const r = { ok: true, role: role, ops: readOps_().ops.map(clean_), log: readLog_().map(clean_), config: config_(), sheetUrl: ss_().getUrl(), eerr: !!eerrId_(), plan: role === 'admin' && !!planId_() };
         if (role === 'admin') r.access = access_();
         return out_(r);
       }
 
       case 'eerr': return out_(eerrId_() ? { ok: true, eerr: readEerr_() } : { ok: false, error: 'sin' });
+      case 'plan': return out_(planId_() ? { ok: true, plan: readPlan_() } : { ok: false, error: 'sin' });
       case 'saveEerr': return withLock_(function () { return out_(saveEerr_(d)); });
 
       case 'addPerson': return withLock_(function () {
